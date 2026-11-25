@@ -18,12 +18,28 @@ Handover documents are written in the last week by someone who is already leavin
 
 ## What it does
 
-1. **Reads the work footprint.** With the leaver's consent (Google OAuth, read-only), Gemini extracts typed knowledge from every Drive document and the calendar: decisions, rules, unfinished work, background, lessons, each with a verbatim quote as evidence.
-2. **Finds the gaps.** A second pass merges the extractions into one record per real thing, links them, spots contradictions, and raises a question for every decision or rule whose reason is written nowhere.
-3. **Interviews the leaver.** In writing, or in a spoken interview with "Ari", an AI interviewer who narrates the context, asks each question, judges the spoken answer, and asks a sharper follow-up when a successor could not act on it. A final review signs the handover off.
-4. **Serves the successor.** A chat that answers only from the handover and cites sources, a knowledge map, and an MCP server so the same knowledge works inside Gemini CLI, Claude or Cursor.
+1. **The leaver decides who gets what.** Before anything is read, the leaver says in their own words who the handover is for and what each person gets. Gemini turns that into a table of files and people from the file names alone; the leaver corrects it and accepts. A file that is not in the table is never opened.
+2. **Reads the work footprint.** With the leaver's consent (Google OAuth, read-only), Gemini extracts typed knowledge from the approved Drive documents and the calendar: decisions, rules, unfinished work, background, lessons, each with a verbatim quote as evidence.
+3. **Finds the gaps.** A second pass merges the extractions into one record per real thing, links them, spots contradictions, and raises a question for every decision or rule whose reason is written nowhere.
+4. **Interviews the leaver.** In writing, or in a spoken interview with "Ari", an AI interviewer who narrates the context, asks each question, judges the spoken answer, and asks a sharper follow-up when a successor could not act on it. A final review signs the handover off.
+5. **The leaver releases it.** Items about the leaver's private life are flagged by Gemini and held back. The leaver reviews once, can hold back anything else, and approves. Until then nobody else sees anything.
+6. **Serves each recipient their share.** A chat that answers only from what that person was given and cites sources, a knowledge map, and an MCP server so the same knowledge works inside Gemini CLI, Claude or Cursor.
 
 The live app ships with a sample workspace: a fictional events coordinator handing over to a colleague, built from nine synthetic documents and a calendar. Every name in it is invented.
+
+## Who sees what
+
+Enterprise knowledge is only useful if it is safe to share, so access is decided by a person and enforced by plain code.
+
+| Principle | How |
+|---|---|
+| **Gemini proposes, the leaver approves** | Gemini drafts the who-gets-what table and flags personal items. Neither has any effect until the leaver accepts. |
+| **Code enforces, with no AI** | One function, `access.share_for()`, is the only way a recipient reads anything. Nothing before release; only records whose evidence comes from files that person was given; nothing held back. |
+| **Filtered before the prompt** | The chat sends Gemini only the reader's share, so a record they may not see cannot leak through a clever question. |
+| **Separate knowledge for a partial share** | Someone given two of nine files gets knowledge merged from those two files alone, not a filtered copy of everyone's. |
+| **Scoped tools** | Each recipient has their own MCP access key. Without one the server lists nothing. |
+
+In the demo, Ben (the successor) and Karl (a finance temp given only the budget and the timeline) ask the same question and get different answers. Sign-in is the part the prototype leaves out: the "Viewing as" switch stands in for Google sign-in.
 
 | | |
 |---|---|
@@ -43,7 +59,9 @@ Every call is tied to something the user sees.
 | Audit gaps | Drop answered gaps, merge duplicates, ask "why?" for every unexplained decision, rank | Structured output |
 | Interview | Plan a chronological conversation, speak it, transcribe and judge the spoken answer, write follow-ups | Text-to-speech, audio input, structured output |
 | Final review | Check all answers against the knowledge base; at most two rounds of follow-ups | Structured output |
-| Answer the successor | Grounded answer from the stored records only, cited ids validated server-side | Streaming, grounding on the store |
+| Plan the sharing | Turn the leaver's words into a table of files and people, from file names only; ask when unclear | Structured output |
+| Flag personal items | Mark items and answers about the leaver's private life, so they start held back | Structured output, in the extract and review calls |
+| Answer each recipient | Grounded answer from that person's share only, cited ids validated server-side | Streaming, grounding on the store |
 
 Models: `gemini-3.8-flash` and `gemini-3.8-flash-tts`, called through Vertex AI with a service account. The deployed app holds no API key.
 
@@ -65,7 +83,7 @@ Two storage layers keep every merged fact traceable to a quote: raw per-document
 
 **What is different:** existing tools summarise or search documents. Handover starts from what the documents *should* say but do not, and takes those questions to the one person who can answer them before they are gone.
 
-**Beyond the prototype:** more sources (Slack, Gmail, Jira) each need one reader function; the store is already per leaver, so org-wide is a query across them; Vertex AI Vector Search when a knowledge base outgrows one context window; sign-in or IAP in front of the successor view and MCP endpoint, which are open for the demo.
+**Beyond the prototype:** more sources (Slack, Gmail, Jira) each need one reader function; the store is already per leaver, so org-wide is a query across them; Vertex AI Vector Search when a knowledge base outgrows one context window; Google sign-in or IAP as the source of identity (the prototype names the reader in the URL, and only the MCP endpoint checks a key); inheriting Google Drive's own sharing as the starting point for the plan.
 
 ## Run and deploy
 

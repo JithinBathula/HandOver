@@ -20,14 +20,16 @@ open http://localhost:5173
 
 In dev, `/api/*` is proxied to the API, so no CORS setup is needed. For a built UI served elsewhere, set `VITE_API_URL` to the API's URL at build time.
 
-URL switches for demos: `?as=leaver` opens Maya's view, `?node=<knowledge id>` opens the graph on that node.
+URL switches for demos: `?as=leaver` opens Maya's view, `?as=successor&viewer=<recipient id>` opens that person's share, `?node=<knowledge id>` opens the graph on that node.
 
 ## Files
 ```
 src/App.tsx          header, persona switch, sync, data loading
-src/Successor.tsx    graph + detail panel
+src/Successor.tsx    one recipient's page, built only from the share the server returns; the "Viewing as" demo switch
 src/Graph.tsx        the force graph (react-force-graph-2d)
 src/LeaverView.tsx   questions and answers
+src/Plan.tsx         the leaver's first step: say who gets what, check Gemini's table, accept
+src/Review.tsx       the leaver's last step: what each person gets, what is held back, release
 src/VideoInterview.tsx  narrated timeline, animated avatar, voice recording, and adaptive follow-ups
 src/api.ts           the API calls
 src/theme.ts         colours per type
