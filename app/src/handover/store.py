@@ -9,6 +9,7 @@ the STORE setting:
 Use open_store() and list_leavers() rather than constructing a backend directly."""
 
 import json
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -37,6 +38,9 @@ def open_store(leaver_id: str) -> "Store":
 
 def list_leavers() -> list[Leaver]:
     return FirestoreStore.list_leavers() if settings().store == "firestore" else Store.list_leavers()
+
+
+_file_lock = threading.Lock()  # the JSON-file backend saves one record at a time
 
 
 class Store:
@@ -119,7 +123,10 @@ class Store:
         self.replace_gaps(original)
         self.delete_handover()
         self.delete_interview()
-        # The leaver decides again who gets what. The people keep their access keys.
+
+    def reopen_plan(self) -> None:
+        """The leaver decides again who gets what. The people keep their access keys; nothing is read or shared
+        until the new plan is accepted and released."""
         plan = self.plan()
         plan.instruction, plan.question, plan.accepted_at = "", None, None
         self.save_plan(plan)
@@ -220,11 +227,13 @@ class Store:
         self._put(collection, data)
 
     def _upsert(self, collection: str, item: BaseModel) -> None:
-        """Insert or replace one record, keyed by its id."""
-        data = self._read(collection)
-        d = item.model_dump(mode="json")
-        data[d["id"]] = d
-        self._write(collection, data)
+        """Insert or replace one record, keyed by its id. One at a time: a collection is one file, so two saves
+        at once would overwrite each other."""
+        with _file_lock:
+            data = self._read(collection)
+            d = item.model_dump(mode="json")
+            data[d["id"]] = d
+            self._write(collection, data)
 
 
 @lru_cache

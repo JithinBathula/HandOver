@@ -78,3 +78,6 @@ export interface PlannedFile { document_id: string; title: string; path: string;
 export interface SharingPlan {
   instruction: string; question: string | null; recipients: Recipient[]; files: PlannedFile[]; accepted_at: string | null;
 }
+
+/** What one recipient would get, as counts, for the leaver's review before release. */
+export interface SharePreview { recipient: Recipient; documents: number; knowledge: number; answers: number; answer_ids: string[] }

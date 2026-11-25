@@ -12,7 +12,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from handover.access import NoAccess, release, share_for
+from handover.access import NoAccess, preview_shares, release, share_for
 from handover.ask import Turn, ask_stream
 from handover.interview import advance_interview, answer_interview, check_written_answer, start_interview
 from handover.llm.gemini import Gemini
@@ -221,12 +221,13 @@ def submit_handover(leaver_id: str, background: BackgroundTasks) -> HandoverStat
 
 @app.delete("/leavers/{leaver_id}/handover", response_model=HandoverState)
 def restart_handover(leaver_id: str) -> HandoverState:
-    """Delete the submission and answers so the leaver can restart from the original questions."""
+    """Start again from the top: the leaver says who gets what, then answers the original questions."""
     store = _store(leaver_id)
     if store.handover().status == "reviewing":
         raise HTTPException(409, "wait for the current review to finish before restarting")
 
     store.restart_handover()
+    store.reopen_plan()
     return HandoverState()
 
 
@@ -401,6 +402,47 @@ def _share(leaver_id: str, recipient_id: str):
 def list_recipients(leaver_id: str) -> list[Recipient]:
     """The people this handover is for. Names only: what each one may see is behind /shares."""
     return _store(leaver_id).plan().recipients
+
+
+class SharePreview(BaseModel):
+    """What one recipient would get, as counts and ids, for the leaver's review."""
+
+    recipient: RecipientView
+    documents: int
+    knowledge: int
+    answers: int
+    answer_ids: list[str]
+
+
+class Hidden(BaseModel):
+    hidden: bool
+
+
+@app.get("/leavers/{leaver_id}/review", response_model=list[SharePreview])
+def review_shares(leaver_id: str) -> list[SharePreview]:
+    """For the leaver, before releasing: how much each person would get. Held-back items are in /knowledge and /gaps."""
+    return [SharePreview(recipient=RecipientView(**share.recipient.model_dump()), documents=len(share.documents),
+                         knowledge=len(share.knowledge), answers=len(share.answers), answer_ids=[g.id for g in share.answers])
+            for share in preview_shares(_store(leaver_id))]
+
+
+@app.put("/leavers/{leaver_id}/hidden/{item_id}")
+def set_hidden(leaver_id: str, item_id: str, body: Hidden) -> dict:
+    """The leaver holds one item back from everyone, or shares one that was held back. `item_id` is a knowledge
+    record or one of the leaver's answers. It takes effect on the next read, with no AI involved."""
+    store = _store(leaver_id)
+    knowledge = store.knowledge()
+    item = next((k for k in knowledge if k.id == item_id), None)
+    if item:
+        item.hidden = body.hidden
+        store.replace_knowledge(knowledge)
+        return {"id": item_id, "hidden": body.hidden}
+    gap = store.get_gap(item_id)
+    if not gap:
+        raise HTTPException(404, "no such item")
+    gap.hidden = body.hidden
+    store.save_gap(gap)
+    return {"id": item_id, "hidden": body.hidden}
 
 
 @app.post("/leavers/{leaver_id}/release", response_model=HandoverState)

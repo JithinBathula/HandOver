@@ -2,7 +2,7 @@ import { PersonCard, Scene, SlideDeck } from "./Slides";
 
 interface Props { onStart: () => void; onSkip: () => void }
 
-const SCENES = ["The problem", "Handover", "Example", "The gap", "Already done", "Your turn"];
+const SCENES = ["The problem", "Handover", "Example", "The gap", "Maya decides", "Your turn"];
 
 export function Intro({ onStart, onSkip }: Props) {
   return <SlideDeck names={SCENES} doneLabel="Start as Maya" onDone={onStart} skipLabel="Skip the story" onSkip={onSkip} render={(at) => <>
@@ -63,15 +63,15 @@ export function Intro({ onStart, onSkip }: Props) {
             <div className="intro-thought"><span className="intro-avatar">BO</span><p>“Orchid is cheaper and better. I'll switch.”<small>Ben, on his first week</small></p></div>
           </div>}
         />}
-        {at === "Already done" && <Scene
-          eyebrow="Before you start"
-          title={<>We've already read <em>Maya's documents.</em></>}
-          body={<>To save you time, we connected her Google Drive and calendar and ran these steps in advance. The questions are ready.</>}
+        {at === "Maya decides" && <Scene
+          eyebrow="Before anything is read"
+          title={<>First, <em>Maya decides.</em></>}
+          body={<>Handover opens nothing until Maya says who the handover is for and accepts the list of files. Nobody else sees anything until she approves the result.</>}
           visual={<ol className="intro-checklist">
-            <li className="done"><i>✓</i><div><b>Connected</b><span>Maya's Google Drive and calendar</span></div></li>
-            <li className="done"><i>✓</i><div><b>Extracted</b><span>Her decisions, rules, contacts and open tasks</span></div></li>
-            <li className="done"><i>✓</i><div><b>Found the gaps</b><span>The questions her documents don't answer</span></div></li>
-            <li className="next"><i>→</i><div><b>Next: you</b><span>Answer those questions as Maya</span></div></li>
+            <li className="next"><i>→</i><div><b>Maya says who gets what</b><span>In her own words. Gemini turns it into a table she checks</span></div></li>
+            <li><i>2</i><div><b>Only those files are read</b><span>Her decisions, rules, contacts and open tasks</span></div></li>
+            <li><i>3</i><div><b>Maya answers what is missing</b><span>The questions her documents don't answer</span></div></li>
+            <li><i>4</i><div><b>Maya approves the release</b><span>Personal items are held back. Each person gets only their share</span></div></li>
           </ol>}
         />}
         {at === "Your turn" && <Scene
@@ -80,8 +80,8 @@ export function Intro({ onStart, onSkip }: Props) {
           body={<>Answer her questions in your own words, by voice or text. Then switch to Ben and see what he gets.</>}
           visual={<div className="intro-turn">
             <ol className="intro-flow">
-              <li><span>01</span><b>Be Maya</b><small>answer 4 questions</small></li>
-              <li><span>02</span><b>Be Ben</b><small>see what he gets</small></li>
+              <li><span>01</span><b>Be Maya</b><small>decide who gets what, answer 4 questions, approve</small></li>
+              <li><span>02</span><b>Be Ben, then Karl</b><small>see what each one gets</small></li>
             </ol>
             <div className="intro-demo-note">
               <small>Demo help</small>

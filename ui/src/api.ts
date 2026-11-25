@@ -1,4 +1,4 @@
-import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share, SharingPlan } from "./types";
+import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share, SharePreview, SharingPlan } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -65,6 +65,13 @@ export const api = {
   recipients: (id: string) => get<Recipient[]>(`/leavers/${id}/recipients`),
   /** What one recipient may see. Fails with the server's reason if the handover is not released to them. */
   share: (id: string, recipientId: string) => mutate<Share>(`/leavers/${id}/shares/${recipientId}`, { method: "GET" }),
+  /** For the leaver: how much each person would get. */
+  review: (id: string) => get<SharePreview[]>(`/leavers/${id}/review`),
+  /** Hold one item back from everyone, or share one that was held back. */
+  setHidden: (id: string, itemId: string, hidden: boolean) =>
+    mutate<{ id: string; hidden: boolean }>(`/leavers/${id}/hidden/${itemId}`, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden }),
+    }),
   release: (id: string) => mutate<HandoverState>(`/leavers/${id}/release`, { method: "POST" }),
   /** The chat answer as Gemini writes it: onText gets each new piece; resolves with the sources and follow-ups. */
   askStream: async (id: string, recipientId: string, body: { question: string; history: ChatTurn[] }, onText: (text: string) => void) => {

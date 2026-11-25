@@ -25,6 +25,8 @@ exactly one merged item's `source_ids`.
 - `who` is the union. `kind`, `working_notes`, `due`, `owner` carry over; when sources differ, keep the most \
 specific or most recent value.
 - If sources state incompatible facts (one says 180 guests, another 200), keep both in `details` and say they disagree.
+- Items with `personal: yes` are about {leaver}'s private life. Keep each one as its own item: never merge it with
+  an item that is not personal.
 """
 
 MERGE_PROMPT = """Raw items of type "{type}":
@@ -154,11 +156,14 @@ def _to_knowledge(t: KnowledgeType, items: list[MergedItem], raw: dict[str, RawK
             continue
         seen.update(s.raw_id for s in sources)
         fields = _clean(m.model_dump(exclude={"source_ids"}) | {"type": t})
-        out.append(Knowledge(id="k-" + _hash(f"{t}:{m.title.lower().strip()}"), sources=sources, **fields))
+        # Personal is decided by the evidence, not by the merge: one personal source makes the item personal.
+        # Personal items start hidden, so they reach nobody unless the leaver chooses to share them.
+        fields["personal"] = any(raw[s.raw_id].personal for s in sources)
+        out.append(Knowledge(id="k-" + _hash(f"{t}:{m.title.lower().strip()}"), sources=sources, hidden=fields["personal"], **fields))
     for r in raw.values():
         if r.type == t and r.id not in seen:
             fields = _clean(r.model_dump(exclude={"id", "document_id", "quote"}))
-            out.append(Knowledge(id="k-" + _hash(f"{t}:{r.title.lower().strip()}"), sources=[Source(raw_id=r.id, document_id=r.document_id, quote=r.quote)], **fields))
+            out.append(Knowledge(id="k-" + _hash(f"{t}:{r.title.lower().strip()}"), sources=[Source(raw_id=r.id, document_id=r.document_id, quote=r.quote)], hidden=r.personal, **fields))
     return out
 
 
@@ -175,7 +180,8 @@ def _clean(fields: dict) -> dict:
 
 def _raw_text(r: RawKnowledge) -> str:
     extra = {k: v for k, v in r.model_dump(include={"why", "who", "when", "kind", "working_notes", "due", "owner"}).items() if v}
-    return f"[{r.id}] {r.title}\n{r.details}\n" + "".join(f"{k}: {v}\n" for k, v in extra.items())
+    personal = "personal: yes\n" if r.personal else ""
+    return f"[{r.id}] {r.title}\n{r.details}\n" + "".join(f"{k}: {v}\n" for k, v in extra.items()) + personal
 
 
 def _merged_text(k: Knowledge) -> str:

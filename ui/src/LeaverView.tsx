@@ -1,20 +1,21 @@
 import { useState } from "react";
 import { api } from "./api";
-import type { Doc, Gap, Knowledge, Leaver, Recipient, SharingPlan } from "./types";
+import type { Doc, Gap, Knowledge, Leaver, SharingPlan } from "./types";
 import { Plan } from "./Plan";
+import { Review } from "./Review";
 import { Memory } from "./Memory";
 import { Shell } from "./Shell";
 import { VideoInterview } from "./VideoInterview";
 
 interface Props {
   leaver: Leaver; gaps: Gap[]; knowledge: Knowledge[]; docs: Doc[];
-  recipients: Recipient[]; plan: SharingPlan;
+  plan: SharingPlan;
   onAnswered: (g: Gap) => void; onSubmit: () => Promise<void>; onRelease: () => Promise<void>;
   onBack: () => void; onRestart: () => Promise<void>; onRefresh: () => Promise<void>;
   onOpenSuccessor: () => void;
 }
 
-export function LeaverView({ leaver, gaps, knowledge, docs, recipients, plan, onAnswered, onSubmit, onRelease, onBack, onRestart, onRefresh, onOpenSuccessor }: Props) {
+export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, onSubmit, onRelease, onBack, onRestart, onRefresh, onOpenSuccessor }: Props) {
   type Mode = "written" | "interview";
   const [mode, setModeState] = useState<Mode>(new URLSearchParams(location.search).get("mode") === "interview" ? "interview" : "written");
   const setMode = (next: Mode) => {
@@ -29,16 +30,6 @@ export function LeaverView({ leaver, gaps, knowledge, docs, recipients, plan, on
   const [restartText, setRestartText] = useState("");
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
-  const [releasing, setReleasing] = useState(false);
-  const [releaseError, setReleaseError] = useState<string | null>(null);
-  const released = !!leaver.handover.released_at;
-  const names = recipients.map((r) => r.name.split(" ")[0]).join(" and ") || "the successor";
-  const release = async () => {
-    setReleasing(true); setReleaseError(null);
-    try { await onRelease(); }
-    catch (e) { setReleaseError(e instanceof Error ? e.message : String(e)); }
-    finally { setReleasing(false); }
-  };
   const [filling, setFilling] = useState(false);
   const [fillError, setFillError] = useState<string | null>(null);
   // One question at a time. In demo mode the questions answered for the visitor come first, then the ones they
@@ -140,8 +131,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, recipients, plan, on
         : <>
           {open.length > 0 && <div className="submit-panel"><div><span className="eyebrow">Not yet</span><h2>{open.length} {open.length === 1 ? "question still needs" : "questions still need"} an answer.</h2></div><button className="btn primary submit-btn" onClick={() => setStep(null)}>Go to {open.length === 1 ? "it" : "the next one"}<i>→</i></button></div>}
           {open.length === 0 && leaver.handover.status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
-          {open.length === 0 && leaver.handover.status === "complete" && !released && <div className="submit-panel"><div><span className="eyebrow">Your approval</span><h2>Nothing has been shared yet.</h2><p>Your answers passed the final review. {names} can see their share only after you approve it.</p>{releaseError && <span className="form-error">{releaseError}</span>}</div><button className="btn primary submit-btn" disabled={releasing} onClick={release}>{releasing ? "Releasing…" : `Approve and release to ${names}`}<i>→</i></button></div>}
-          {open.length === 0 && leaver.handover.status === "complete" && released && <div className="submit-panel complete"><span className="complete-mark">✓</span><div><h2>Handover released</h2><p>{names} can now see what you shared with them, and nothing else.</p></div><button className="btn primary submit-btn" onClick={onOpenSuccessor}>See what {names.split(" ")[0]} gets<i>→</i></button></div>}
+          {open.length === 0 && leaver.handover.status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
           {open.length === 0 && !["reviewing", "complete"].includes(leaver.handover.status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before Ben gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>

@@ -26,3 +26,17 @@ def test_read_folder(tmp_path: Path):
     assert docs[0].text.startswith("# Charter") and docs[0].kind == "doc"
     week = docs[1].text
     assert week.index("Compass sync") < week.index("Atlas steering") and "Attendees: Arun" in week
+
+
+def test_answers_saved_at_the_same_time_are_all_kept(tmp_path):
+    """The demo's "fill in all answers" button saves several answers at once."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from handover.models import Gap
+    from handover.store import Store
+
+    store = Store("maya-tan", tmp_path)
+    gaps = [Gap(id=f"g-{i}", question="?", why_it_matters="...", sources=[], priority=3) for i in range(20)]
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(store.save_gap, gaps))
+    assert len(store.gaps()) == 20

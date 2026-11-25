@@ -27,6 +27,10 @@ Return only gaps that still prevent a successor from taking over safely:
 - `source_gap_ids` must use only answer ids below. `knowledge_ids` must use only knowledge ids below.
 - Priority is 1 to 5, where 5 could block work after the employee leaves.
 - Return at most 5 follow-up questions. An empty list means the handover is complete.
+
+Separately, list in `personal_answer_ids` the ids of answers that reveal something about the employee's private life
+rather than the work: health, family, their own pay, their job search, their reasons for leaving. These are held back
+from the successor unless the employee chooses to share them. Most answers are about the work and are not listed.
 """
 
 PROMPT = """Consolidated knowledge:
@@ -49,6 +53,7 @@ class FollowUp(BaseModel):
 
 class ReviewResult(BaseModel):
     remaining_gaps: list[FollowUp] = Field(default_factory=list)
+    personal_answer_ids: list[str] = Field(default_factory=list)
 
 
 def review_handover(store: Store, gemini: Gemini | None = None, log=print) -> list[Gap]:
@@ -72,6 +77,9 @@ def review_handover(store: Store, gemini: Gemini | None = None, log=print) -> li
             )
             result = (gemini or Gemini()).generate_structured(prompt, ReviewResult, system=SYSTEM)
             follow_ups = _to_gaps(result.remaining_gaps, by_gap, by_knowledge, {a.gap_id for a in to_check})
+            for gap_id in result.personal_answer_ids:
+                if gap_id in by_gap:
+                    by_gap[gap_id].hidden = True  # the answer is personal: held back until the leaver says otherwise
 
         # Every existing answer remains part of the record; follow-ups are appended as new open questions.
         existing = [g for g in current_gaps if g.id not in {x.id for x in follow_ups}]

@@ -35,13 +35,22 @@ class Share(BaseModel):
 
 
 def share_for(store: Store, recipient_id: str) -> Share:
-    plan = store.plan()
-    recipient = next((r for r in plan.recipients if r.id == recipient_id), None)
+    """What this person may see. Raises NoAccess if they are not a recipient or the handover is not released."""
+    recipient = next((r for r in store.plan().recipients if r.id == recipient_id), None)
     if not recipient:
         raise NoAccess("This handover was not shared with you.")
     if not store.handover().released_at:
         raise NoAccess(f"{store.leaver().name} has not released this handover yet.")
+    return _share(store, recipient)
 
+
+def preview_shares(store: Store) -> list[Share]:
+    """For the leaver only, before they release: what each recipient would see."""
+    return [_share(store, recipient) for recipient in store.plan().recipients]
+
+
+def _share(store: Store, recipient: Recipient) -> Share:
+    plan = store.plan()
     mine = plan.files_for(recipient.id)
     has_every_file = mine == {f.document_id for f in plan.files}
     knowledge = store.knowledge() if has_every_file else store.shared_knowledge(recipient.id)

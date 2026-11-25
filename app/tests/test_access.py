@@ -100,3 +100,24 @@ def test_hidden_items_reach_nobody(tmp_path: Path):
     release(store)
     for recipient in ("ben", "karl"):
         assert "Maya's pay" not in {k.title for k in share_for(store, recipient).knowledge}
+
+
+def test_a_held_back_answer_reaches_nobody(tmp_path: Path):
+    store = _store(tmp_path)
+    answer = store.get_gap("g-av")
+    answer.hidden = True
+    store.save_gap(answer)
+    release(store)
+    assert "g-av" not in {g.id for g in share_for(store, "ben").answers}
+    assert "g-av" not in {g.id for g in share_for(store, "karl").answers}
+
+
+def test_sharing_a_held_back_item_after_all_takes_effect_at_once(tmp_path: Path):
+    store = _store(tmp_path)
+    release(store)
+    knowledge = store.knowledge()
+    next(k for k in knowledge if k.id == "k-pay").hidden = False
+    store.replace_knowledge(knowledge)
+    # Ben and Karl both hold the budget, where the item came from, so both see it now
+    assert "Maya's pay" in {k.title for k in share_for(store, "ben").knowledge}
+    assert "Maya's pay" in {k.title for k in share_for(store, "karl").knowledge}
