@@ -70,3 +70,11 @@ export interface Share {
   recipient: Recipient; documents: Doc[]; knowledge: Knowledge[]; answers: Gap[];
   files_total: number; access_key: string;
 }
+
+/** One file the app may read, and who gets the knowledge from it. */
+export interface PlannedFile { document_id: string; title: string; path: string; kind: string; recipient_ids: string[] }
+
+/** What the leaver agreed to. Nothing is read before accepted_at is set. */
+export interface SharingPlan {
+  instruction: string; question: string | null; recipients: Recipient[]; files: PlannedFile[]; accepted_at: string | null;
+}

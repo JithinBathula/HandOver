@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from googleapiclient.discovery import build
 
 from handover.ingest.text import clean_markdown
-from handover.models import Document
+from handover.models import Document, PlannedFile
 from handover.sources.google_auth import credentials
 from handover.sources.local import calendar_document
 from handover.store import Store
@@ -22,15 +22,25 @@ EXPORT = {  # Drive mime type -> (export format, document kind)
 FIELDS = "nextPageToken, files(id,name,mimeType,parents,owners,modifiedTime,webViewLink)"
 
 
-def read_drive(store: Store, folder: str | None = None, calendar_months: int = 12) -> Iterator[Document]:
-    """Every Doc, Sheet and Slides file the leaver's account owns (optionally only under `folder`), then the calendar."""
+CALENDAR_ID = Document.make_id("calendar")
+
+
+def list_files(store: Store) -> list[PlannedFile]:
+    """The leaver's files and their calendar, by name only. Nothing is opened."""
+    drive = build("drive", "v3", credentials=credentials(store), cache_discovery=False)
+    files = [PlannedFile(document_id=Document.make_id(f["id"]), title=f["name"], path=path, kind=EXPORT[f["mimeType"]][1])
+             for f, path in _owned_files(drive)]
+    calendar = PlannedFile(document_id=CALENDAR_ID, title="Calendar", path="calendar", kind="calendar")
+    return sorted(files, key=lambda f: f.path) + [calendar]
+
+
+def read_drive(store: Store, only: set[str], calendar_months: int = 12) -> Iterator[Document]:
+    """Read the files whose document id is in `only`, which is what the leaver approved. No other file is opened,
+    and the calendar is read only if it is in `only` too."""
     creds = credentials(store)
     drive = build("drive", "v3", credentials=creds, cache_discovery=False)
-    folders = {f["id"]: f for f in _list(drive, f"mimeType='{FOLDER}' and trashed=false")}
-    mimes = " or ".join(f"mimeType='{m}'" for m in EXPORT)
-    for f in _list(drive, f"({mimes}) and trashed=false and 'me' in owners"):
-        path = "/".join([*_folder_path(folders, f), f["name"]])
-        if folder and not path.startswith(folder.rstrip("/") + "/"):
+    for f, path in _owned_files(drive):
+        if Document.make_id(f["id"]) not in only:
             continue
         export_mime, kind = EXPORT[f["mimeType"]]
         text = drive.files().export(fileId=f["id"], mimeType=export_mime).execute().decode("utf-8")
@@ -49,9 +59,18 @@ def read_drive(store: Store, folder: str | None = None, calendar_months: int = 1
             content_hash=Document.make_id(text),
             url=f.get("webViewLink"),
         )
-    events = read_calendar(creds, calendar_months)
-    if events:
-        yield calendar_document(events)
+    if CALENDAR_ID in only:
+        events = read_calendar(creds, calendar_months)
+        if events:
+            yield calendar_document(events)
+
+
+def _owned_files(drive) -> list[tuple[dict, str]]:
+    """Every Doc, Sheet and Slides file the account owns, with its folder path. Metadata only."""
+    folders = {f["id"]: f for f in _list(drive, f"mimeType='{FOLDER}' and trashed=false")}
+    mimes = " or ".join(f"mimeType='{m}'" for m in EXPORT)
+    files = _list(drive, f"({mimes}) and trashed=false and 'me' in owners")
+    return [(f, "/".join([*_folder_path(folders, f), f["name"]])) for f in files]
 
 
 def read_calendar(creds, months: int = 12) -> list[dict]:

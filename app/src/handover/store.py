@@ -119,6 +119,10 @@ class Store:
         self.replace_gaps(original)
         self.delete_handover()
         self.delete_interview()
+        # The leaver decides again who gets what. The people keep their access keys.
+        plan = self.plan()
+        plan.instruction, plan.question, plan.accepted_at = "", None, None
+        self.save_plan(plan)
 
     # ---- documents ----
     def documents(self) -> list[Document]:
@@ -133,6 +137,13 @@ class Store:
     def save_document(self, doc: Document) -> None:
         """Insert or replace a document, keyed by its id."""
         self._upsert("documents", doc)
+
+    def remove_document(self, document_id: str) -> None:
+        """Forget a document and everything extracted from it."""
+        self.replace_for_document(document_id, [], [])
+        documents = self._read("documents")
+        documents.pop(document_id, None)
+        self._write("documents", documents)
 
     # ---- raw layer: what each document said ----
     def raw_knowledge(self) -> list[RawKnowledge]:

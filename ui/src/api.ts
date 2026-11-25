@@ -1,4 +1,4 @@
-import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share } from "./types";
+import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share, SharingPlan } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -50,6 +50,17 @@ export const api = {
     mutate<Gap>(`/leavers/${id}/gaps/${gapId}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "answered", answer }),
+    }),
+  plan: (id: string) => get<SharingPlan>(`/leavers/${id}/plan`),
+  /** Gemini turns the leaver's words into a who-gets-what table from file names. Nothing is read. */
+  draftPlan: (id: string, instruction: string) =>
+    mutate<SharingPlan>(`/leavers/${id}/plan/draft`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ instruction }),
+    }),
+  /** The leaver accepts the table (file id -> recipient ids). Reading starts, for those files only. */
+  acceptPlan: (id: string, shares: Record<string, string[]>) =>
+    mutate<SharingPlan>(`/leavers/${id}/plan/accept`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ shares }),
     }),
   recipients: (id: string) => get<Recipient[]>(`/leavers/${id}/recipients`),
   /** What one recipient may see. Fails with the server's reason if the handover is not released to them. */

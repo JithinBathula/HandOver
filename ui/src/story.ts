@@ -5,6 +5,7 @@ export interface Person { initials: string; name: string; role: string; note: st
 export const PEOPLE: Person[] = [
   { initials: "MT", name: "Maya Tan", role: "Events & Marketing Coordinator", note: "Has run the Summit for three years. Leaving on 6 Nov. You play her first.", tone: "leaver" },
   { initials: "BO", name: "Ben Ong", role: "Account executive, sales", note: "Takes over the Summit. Has never organised an event.", tone: "successor" },
+  { initials: "KM", name: "Karl Mendoza", role: "Finance temp, helping Farah", note: "Only needs the budget and the task timeline. Maya decides he gets nothing else.", tone: "other" },
   { initials: "JW", name: "Jun Wong", role: "Head of Marketing, Maya's boss", note: "Owns the budget. Decides things in conversation, so the notes just say \"Jun agreed\".", tone: "other" },
   { initials: "FH", name: "Farah Hassan", role: "Finance", note: "Must approve any budget line over SGD 5,000.", tone: "other" },
   { initials: "ML", name: "Mr Lim", role: "Events manager, Hotel Marina", note: "The venue contact. The contacts sheet says \"call, don't email\".", tone: "other" },
@@ -43,3 +44,6 @@ export const STARTERS: string[] = [
   "What needs Farah's approval?",
   "How should I work with Mr Lim?",
 ];
+
+/** What Maya says when asked who the handover is for. */
+export const PLAN_EXAMPLE = "Ben Ong takes over the Summit, so he gets everything in the Summit 2027 folder and my calendar. Karl Mendoza, a finance temp helping Farah, only needs the budget and the task timeline.";

@@ -5,7 +5,7 @@ import { Intro } from "./Intro";
 import { Landing, SuccessorGate } from "./Landing";
 import { LeaverView } from "./LeaverView";
 import { Successor } from "./Successor";
-import type { Doc, Gap, Knowledge, Leaver, Recipient, Share } from "./types";
+import type { Doc, Gap, Knowledge, Leaver, Recipient, Share, SharingPlan } from "./types";
 import { WhosWho } from "./WhosWho";
 
 const LEAVER_ID = "maya-tan";
@@ -40,14 +40,15 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   // The people the handover is for, who the visitor is viewing as, and what the server lets that person see
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [plan, setPlan] = useState<SharingPlan | null>(null);
   const [viewer, setViewer] = useState<string | null>(new URLSearchParams(location.search).get("viewer"));
   const [share, setShare] = useState<Share | null>(null);
   const viewerId = recipients.some((r) => r.id === viewer) ? viewer! : recipients[0]?.id;
 
   const load = useCallback(async () => {
     try {
-      const [l, k, g, d, r] = await Promise.all([api.leaver(LEAVER_ID), api.knowledge(LEAVER_ID), api.gaps(LEAVER_ID), api.documents(LEAVER_ID), api.recipients(LEAVER_ID)]);
-      setLeaver(l); setKnowledge(k); setGaps(g); setDocs(d); setRecipients(r); setError(null);
+      const [l, k, g, d, p] = await Promise.all([api.leaver(LEAVER_ID), api.knowledge(LEAVER_ID), api.gaps(LEAVER_ID), api.documents(LEAVER_ID), api.plan(LEAVER_ID)]);
+      setLeaver(l); setKnowledge(k); setGaps(g); setDocs(d); setPlan(p); setRecipients(p.recipients); setError(null);
     } catch (e) { setError(String(e)); }
   }, []);
 
@@ -101,7 +102,7 @@ export default function App() {
   // The intro needs no data, so it shows while the API loads
   if (view === "intro") return <Intro onStart={() => { markIntroSeen(); choose("leaver"); }} onSkip={() => { markIntroSeen(); choose("landing"); }} />;
   if (error) return <div className="empty" style={{ paddingTop: 120 }}>Can't reach the API.<small>Start it with <code>uv run uvicorn handover.api:app --port 8080</code> in app/, then reload. ({error})</small></div>;
-  if (!leaver) return <div className="loading-page"><span>Hand<i>over</i></span></div>;
+  if (!leaver || !plan) return <div className="loading-page"><span>Hand<i>over</i></span></div>;
   // A recipient's page opens only once Maya has released the handover and the server has returned their share
   const bens = view === "successor" || view === "ben-intro";
   const gated = bens && !share;
@@ -123,7 +124,7 @@ export default function App() {
           ? gated
             ? <SuccessorGate leaver={leaver} gaps={gaps} onBack={() => choose("landing")} onSwitch={() => choose("leaver")} />
             : <Successor key={share!.recipient.id} leaver={leaver} share={share!} recipients={recipients} onViewAs={viewAs} onBack={() => choose("landing")} />
-          : <LeaverView leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onBack={() => choose("landing")} onRestart={restart} onRefresh={load} onSubmit={submit} onRelease={release} recipients={recipients} onOpenSuccessor={() => choose("ben-intro")} onAnswered={(g) => setGaps((all) => all.map((x) => (x.id === g.id ? g : x)))} />}
+          : <LeaverView leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onBack={() => choose("landing")} onRestart={restart} onRefresh={load} onSubmit={submit} onRelease={release} recipients={recipients} plan={plan} onOpenSuccessor={() => choose("ben-intro")} onAnswered={(g) => setGaps((all) => all.map((x) => (x.id === g.id ? g : x)))} />}
       </main>
     </div>
   );

@@ -48,13 +48,14 @@ def consolidate_all(store: Store, leaver: Leaver, gemini: Gemini, log: Log = pri
     audit_gaps(store, gemini, knowledge, contradictions, leaver.name, leaver.role, today(), leaver.last_day, log=log)
 
 
-def prepare_shares(store: Store, leaver: Leaver, gemini: Gemini, log: Log = print) -> None:
+def prepare_shares(store: Store, leaver: Leaver, gemini: Gemini, rebuild_all: bool, log: Log = print) -> None:
     """Build the knowledge of each recipient who gets only part of the files (see access.py)."""
-    consolidate_shares(store, gemini, leaver.name, leaver.role, today(), leaver.last_day, log=log)
+    consolidate_shares(store, gemini, leaver.name, leaver.role, today(), leaver.last_day, rebuild_all, log=log)
 
 
 def sync(store: Store, log: Log = print) -> None:
-    """The whole pipeline, recording progress on the leaver. Consolidation only runs if something changed."""
+    """The whole pipeline, recording progress on the leaver. It reads only the files in the sharing plan the leaver
+    accepted, and forgets any document that is no longer in it. Consolidation only runs if something changed."""
     from handover.sources.google_drive import read_drive
 
     leaver = store.leaver()
@@ -68,13 +69,20 @@ def sync(store: Store, log: Log = print) -> None:
 
     leaver.sync.state, leaver.sync.started_at, leaver.sync.finished_at, leaver.sync.error = "running", datetime.now(UTC), None, None
     try:
+        plan = store.plan()
+        if not plan.accepted_at:
+            raise RuntimeError("Nothing may be read until the leaver accepts a sharing plan.")
+        approved = {f.document_id for f in plan.files}
         gemini = Gemini()
-        step("reading drive")
-        changed, unchanged = ingest(store, read_drive(store), log)
-        log(f"  {changed} documents changed, {unchanged} unchanged")
+        step("reading the approved files")
+        changed, unchanged = ingest(store, read_drive(store, only=approved), log)
+        removed = [d for d in store.documents() if d.id not in approved]
+        for doc in removed:
+            store.remove_document(doc.id)
+        log(f"  {changed} documents changed, {unchanged} unchanged, {len(removed)} no longer shared")
         step("extracting")
         ran = extract(store, leaver, gemini, log=log)
-        if ran:
+        if ran or removed:
             step("consolidating")
             consolidate_all(store, leaver, gemini, log)
             handover = store.handover()
@@ -82,8 +90,8 @@ def sync(store: Store, log: Log = print) -> None:
             handover.remaining_gap_ids = [g.id for g in store.gaps() if g.status == "open"]
             handover.rounds = 0
             store.save_handover(handover)
-            step("preparing each person's share")
-            prepare_shares(store, leaver, gemini, log)
+        step("preparing each person's share")
+        prepare_shares(store, leaver, gemini, rebuild_all=bool(ran or removed), log=log)
         leaver.sync.state = "done"
     except Exception as e:
         leaver.sync.state, leaver.sync.error = "error", str(e)

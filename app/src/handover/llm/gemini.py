@@ -26,12 +26,16 @@ class Gemini:
             raise RuntimeError("Set GEMINI_API_KEY in app/.env (or GOOGLE_GENAI_USE_VERTEXAI=true with GOOGLE_CLOUD_PROJECT).")
         self.model = s.gemini_model
 
-    def generate_structured(self, prompt, schema: type[T], system: str | None = None, temperature: float = 0.1) -> T:
+    def generate_structured(self, prompt, schema: type[T], system: str | None = None, temperature: float = 0.1,
+                            quick: bool = False) -> T:
+        """`quick` asks for low thinking: about 10s instead of up to 90s on a small merge, with the same result
+        (measured 2026-11-25). Use it for small, mechanical jobs."""
         config = types.GenerateContentConfig(
             system_instruction=system,
             temperature=temperature,
             response_mime_type="application/json",
             response_schema=schema,
+            thinking_config=types.ThinkingConfig(thinking_level="low") if quick else None,
         )
         for attempt in range(5):
             try:

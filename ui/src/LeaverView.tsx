@@ -1,19 +1,20 @@
 import { useState } from "react";
 import { api } from "./api";
-import type { Doc, Gap, Knowledge, Leaver, Recipient } from "./types";
+import type { Doc, Gap, Knowledge, Leaver, Recipient, SharingPlan } from "./types";
+import { Plan } from "./Plan";
 import { Memory } from "./Memory";
 import { Shell } from "./Shell";
 import { VideoInterview } from "./VideoInterview";
 
 interface Props {
   leaver: Leaver; gaps: Gap[]; knowledge: Knowledge[]; docs: Doc[];
-  recipients: Recipient[];
+  recipients: Recipient[]; plan: SharingPlan;
   onAnswered: (g: Gap) => void; onSubmit: () => Promise<void>; onRelease: () => Promise<void>;
   onBack: () => void; onRestart: () => Promise<void>; onRefresh: () => Promise<void>;
   onOpenSuccessor: () => void;
 }
 
-export function LeaverView({ leaver, gaps, knowledge, docs, recipients, onAnswered, onSubmit, onRelease, onBack, onRestart, onRefresh, onOpenSuccessor }: Props) {
+export function LeaverView({ leaver, gaps, knowledge, docs, recipients, plan, onAnswered, onSubmit, onRelease, onBack, onRestart, onRefresh, onOpenSuccessor }: Props) {
   type Mode = "written" | "interview";
   const [mode, setModeState] = useState<Mode>(new URLSearchParams(location.search).get("mode") === "interview" ? "interview" : "written");
   const setMode = (next: Mode) => {
@@ -84,6 +85,19 @@ export function LeaverView({ leaver, gaps, knowledge, docs, recipients, onAnswer
     } catch (e) { setRestartError(e instanceof Error ? e.message : String(e)); }
     finally { setRestarting(false); }
   };
+
+  // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do
+  if (!plan.accepted_at || leaver.sync.state === "running" || leaver.sync.state === "error") return (
+    <Shell
+      person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
+      items={[{ id: "plan", label: "Who gets what", icon: "⚑" }]} active="plan" onSelect={() => {}} onBack={onBack}
+      foot={<><span className="status-dot" /> {plan.accepted_at ? "Reading approved files" : "Nothing read yet"}<br /><small>You decide what is opened</small></>}
+      breadcrumb={`${first}'s workspace / Who gets what`}
+      title={`Hi ${first}. You decide what is shared.`}
+    >
+      <div className="leaver-page"><Plan leaver={leaver} plan={plan} onChanged={onRefresh} /></div>
+    </Shell>
+  );
 
   const modes = [
     { id: "written", label: "Written questions", icon: "✎" },

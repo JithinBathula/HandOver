@@ -87,23 +87,29 @@ def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str
     return merged, contradictions
 
 
-def consolidate_shares(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> None:
+def consolidate_shares(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str,
+                       rebuild_all: bool, log=print) -> None:
     """For every recipient who was given only some of the files, merge the raw items from those files alone and
-    store the result as that person's own knowledge. Someone given every file reads the main merged knowledge."""
+    store the result as that person's own knowledge. Someone given every file reads the main merged knowledge.
+    A share is rebuilt when the documents changed (`rebuild_all`) or the person's files did."""
     plan = store.plan()
     every_file = {f.document_id for f in plan.files}
     for recipient in plan.recipients:
         mine = plan.files_for(recipient.id)
-        if mine == every_file:
+        if mine == every_file or (not rebuild_all and plan.built_for.get(recipient.id) == sorted(mine)):
             continue
         log(f"  {recipient.name}: {len(mine)} of {len(every_file)} files")
         raw = [r for r in store.raw_knowledge() if r.document_id in mine]
-        knowledge, _ = merge(raw, gemini, leaver, role, today, last_day, log) if raw else ([], [])
+        knowledge, _ = merge(raw, gemini, leaver, role, today, last_day, log, quick=True) if raw else ([], [])
         store.save_shared_knowledge(recipient.id, knowledge)
+        plan.built_for[recipient.id] = sorted(mine)
+    store.save_plan(plan)
 
 
-def merge(raw_items: list[RawKnowledge], gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> tuple[list[Knowledge], list[Gap]]:
-    """Merge these raw items, and only these, into Knowledge items with links. Nothing is stored."""
+def merge(raw_items: list[RawKnowledge], gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print,
+          quick: bool = False) -> tuple[list[Knowledge], list[Gap]]:
+    """Merge these raw items, and only these, into Knowledge items with links. Nothing is stored.
+    `quick` is for a recipient's share, which is a small merge over a few files."""
     raw = {r.id: r for r in raw_items}
     by_type: dict[KnowledgeType, list[RawKnowledge]] = defaultdict(list)
     for r in raw.values():
@@ -113,13 +119,13 @@ def merge(raw_items: list[RawKnowledge], gemini: Gemini, leaver: str, role: str,
     for t, items in by_type.items():
         system = MERGE_SYSTEM.format(leaver=leaver, role=role, today=today, last_day=last_day, type=t)
         prompt = MERGE_PROMPT.format(type=t, items="\n\n".join(_raw_text(r) for r in items))
-        result = gemini.generate_structured(prompt, MergeResult, system=system)
+        result = gemini.generate_structured(prompt, MergeResult, system=system, quick=quick)
         merged += _to_knowledge(t, result.items, raw)
         log(f"  {t}: {len(items)} raw -> {len([m for m in merged if m.type == t])} merged")
 
     system = LINK_SYSTEM.format(leaver=leaver, role=role)
     prompt = LINK_PROMPT.format(items="\n".join(_merged_text(k) for k in merged))
-    result = gemini.generate_structured(prompt, LinkResult, system=system)
+    result = gemini.generate_structured(prompt, LinkResult, system=system, quick=quick)
     ids = {k.id for k in merged}
     by_id = {k.id: k for k in merged}
     for link in result.links:

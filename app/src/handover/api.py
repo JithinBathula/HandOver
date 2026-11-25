@@ -25,9 +25,11 @@ from handover.models import (
     Knowledge,
     KnowledgeType,
     Leaver,
+    PlannedFile,
     Recipient,
 )
 from handover.pipeline import sync
+from handover.plan import accept_plan, draft_plan
 from handover.review_handover import review_handover
 from handover.sources import google_auth
 from handover.store import Store, open_store
@@ -109,15 +111,84 @@ def google_callback(state: str = "", code: str = "", error: str = "") -> str:
     return f"<p style='font:16px system-ui;margin:40px'>Connected {leaver.email} for {leaver.name}. You can close this tab.</p>"
 
 
-# ---- sync ----
-@app.post("/leavers/{leaver_id}/sync", status_code=202)
-def start_sync(leaver_id: str, background: BackgroundTasks) -> dict:
-    """Read Drive and Calendar, extract what changed, consolidate. Runs in the background; poll GET /leavers/{id}."""
+# ---- the sharing plan: who gets what, decided by the leaver before anything is read ----
+class RecipientView(BaseModel):
+    id: str
+    name: str
+    role: str
+
+
+class PlanView(BaseModel):
+    """The plan without the recipients' access keys."""
+
+    instruction: str
+    question: str | None
+    recipients: list[RecipientView]
+    files: list[PlannedFile]
+    accepted_at: datetime | None
+
+
+class Instruction(BaseModel):
+    instruction: str
+
+
+class AcceptedPlan(BaseModel):
+    shares: dict[str, list[str]]  # document id -> the recipient ids who get it
+
+
+@app.get("/leavers/{leaver_id}/plan", response_model=PlanView)
+def get_plan(leaver_id: str):
+    return _store(leaver_id).plan()
+
+
+@app.post("/leavers/{leaver_id}/plan/draft", response_model=PlanView)
+def draft_sharing_plan(leaver_id: str, body: Instruction):
+    """Gemini turns the leaver's words into a table of files and people. Only file names are listed; nothing is read."""
     store = _store(leaver_id)
     if not store.token():
         raise HTTPException(409, "Google account not connected")
+    if not body.instruction.strip():
+        raise HTTPException(400, "say who should get what first")
+    try:
+        return draft_plan(store, body.instruction)
+    except Exception as error:
+        raise HTTPException(502, f"Gemini could not draft the plan: {error}") from error
+
+
+@app.post("/leavers/{leaver_id}/plan/accept", response_model=PlanView, status_code=202)
+def accept_sharing_plan(leaver_id: str, body: AcceptedPlan, background: BackgroundTasks):
+    """The leaver accepts the table. Reading starts now, and only for the files in it."""
+    store = _store(leaver_id)
     if store.leaver().sync.state == "running":
         raise HTTPException(409, "sync already running")
+    try:
+        plan = accept_plan(store, body.shares)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    _mark_sync_started(store)
+    background.add_task(sync, store)
+    return plan
+
+
+def _mark_sync_started(store: Store) -> None:
+    """Record that a sync is running before the request returns, so the UI's next read already sees it."""
+    leaver = store.leaver()
+    leaver.sync.state, leaver.sync.step, leaver.sync.error = "running", "starting", None
+    store.save_leaver(leaver)
+
+
+# ---- sync ----
+@app.post("/leavers/{leaver_id}/sync", status_code=202)
+def start_sync(leaver_id: str, background: BackgroundTasks) -> dict:
+    """Read the approved files, extract what changed, consolidate. Runs in the background; poll GET /leavers/{id}."""
+    store = _store(leaver_id)
+    if not store.token():
+        raise HTTPException(409, "Google account not connected")
+    if not store.plan().accepted_at:
+        raise HTTPException(409, "nothing may be read until the leaver accepts a sharing plan")
+    if store.leaver().sync.state == "running":
+        raise HTTPException(409, "sync already running")
+    _mark_sync_started(store)
     background.add_task(sync, store)
     return {"status": "started"}
 
@@ -305,12 +376,6 @@ def list_gaps(leaver_id: str, status: Literal["open", "answered", "dropped"] | N
 # ---- what each recipient sees ----
 # Every route below reads through share_for(), which is where the access rules live (access.py). In this demo the
 # recipient is named in the URL; a real deployment takes it from Google sign-in instead.
-class RecipientView(BaseModel):
-    id: str
-    name: str
-    role: str
-
-
 class ShareView(BaseModel):
     recipient: RecipientView
     documents: list[DocumentView]

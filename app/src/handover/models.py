@@ -127,9 +127,12 @@ class SharingPlan(BaseModel):
     `accepted_at` is set, and a file that is not listed here is never opened."""
 
     instruction: str = ""  # the leaver's own words
+    question: str | None = None  # what Gemini could not work out from the instruction, if anything
     recipients: list[Recipient] = Field(default_factory=list)
     files: list[PlannedFile] = Field(default_factory=list)
     accepted_at: datetime | None = None
+    # recipient id -> the files their own knowledge was last built from, so it is rebuilt only when that changes
+    built_for: dict[str, list[str]] = Field(default_factory=dict)
 
     def files_for(self, recipient_id: str) -> set[str]:
         """The document ids this recipient was given."""
