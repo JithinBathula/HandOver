@@ -11,7 +11,7 @@ interface Props {
 export function Landing({ leaver, gaps, successorName, onChoose, onReplay }: Props) {
   const questions = gaps.filter((gap) => gap.status !== "dropped");
   const answered = questions.filter((gap) => gap.status === "answered").length;
-  const ready = leaver.handover.status === "complete";
+  const ready = !!leaver.handover.released_at;
 
   return (
     <main className="landing">
@@ -57,7 +57,7 @@ export function Landing({ leaver, gaps, successorName, onChoose, onReplay }: Pro
               <span>Explore the decisions, people, rules, and unfinished work you’re taking over.</span>
             </span>
             <span className="role-foot">
-              <span className={ready ? "ready" : "waiting"}>{ready ? "Handover ready" : "Waiting for handover"}</span>
+              <span className={ready ? "ready" : "waiting"}>{ready ? "Handover released" : "Waiting for release"}</span>
               <b>{ready ? "Enter" : "Check status"} <i>→</i></b>
             </span>
           </button>
@@ -72,16 +72,20 @@ export function SuccessorGate({ leaver, gaps, onBack, onSwitch }: { leaver: Leav
   const questions = gaps.filter((gap) => gap.status !== "dropped");
   const answered = questions.filter((gap) => gap.status === "answered").length;
   const reviewing = leaver.handover.status === "reviewing";
+  const first = leaver.name.split(" ")[0];
+  const awaitingRelease = leaver.handover.status === "complete";
 
   return (
     <div className="gate-page">
       <div className="gate-mark" aria-hidden="true"><span /><span /><span /></div>
       <div className="eyebrow">Onboarding workspace locked</div>
-      <h1>{reviewing ? "The handover is being reviewed." : `Ask ${leaver.name.split(" ")[0]} to complete the handover.`}</h1>
+      <h1>{reviewing ? "The handover is being reviewed." : awaitingRelease ? `${first} has not released the handover yet.` : `Ask ${first} to complete the handover.`}</h1>
       <p>
         {reviewing
           ? "Gemini is checking the submitted answers against the source material for any important gaps. This usually takes a moment."
-          : `The knowledge map unlocks after all questions are answered, submitted, and checked for remaining gaps.`}
+          : awaitingRelease
+            ? `Nothing is shared until ${first} has reviewed the result and approved it. Until then this workspace stays locked.`
+            : `This workspace unlocks after all questions are answered, checked for remaining gaps, and approved by ${first}.`}
       </p>
       <div className="gate-progress">
         <div><b>{answered}</b><span>answered</span></div>

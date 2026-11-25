@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from handover.audit_gaps import audit_gaps
 from handover.config import settings
-from handover.consolidate import consolidate
+from handover.consolidate import consolidate, consolidate_shares
 from handover.extract import extract_document
 from handover.llm.gemini import Gemini
 from handover.models import Document, Leaver
@@ -48,6 +48,11 @@ def consolidate_all(store: Store, leaver: Leaver, gemini: Gemini, log: Log = pri
     audit_gaps(store, gemini, knowledge, contradictions, leaver.name, leaver.role, today(), leaver.last_day, log=log)
 
 
+def prepare_shares(store: Store, leaver: Leaver, gemini: Gemini, log: Log = print) -> None:
+    """Build the knowledge of each recipient who gets only part of the files (see access.py)."""
+    consolidate_shares(store, gemini, leaver.name, leaver.role, today(), leaver.last_day, log=log)
+
+
 def sync(store: Store, log: Log = print) -> None:
     """The whole pipeline, recording progress on the leaver. Consolidation only runs if something changed."""
     from handover.sources.google_drive import read_drive
@@ -73,10 +78,12 @@ def sync(store: Store, log: Log = print) -> None:
             step("consolidating")
             consolidate_all(store, leaver, gemini, log)
             handover = store.handover()
-            handover.status, handover.completed_at = "draft", None
+            handover.status, handover.completed_at, handover.released_at = "draft", None, None
             handover.remaining_gap_ids = [g.id for g in store.gaps() if g.status == "open"]
             handover.rounds = 0
             store.save_handover(handover)
+            step("preparing each person's share")
+            prepare_shares(store, leaver, gemini, log)
         leaver.sync.state = "done"
     except Exception as e:
         leaver.sync.state, leaver.sync.error = "error", str(e)

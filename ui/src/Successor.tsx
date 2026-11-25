@@ -4,10 +4,10 @@ import { Connect } from "./Connect";
 import { Constellation } from "./Constellation";
 import { Graph } from "./Graph";
 import { Shell } from "./Shell";
-import type { Doc, Gap, Knowledge, Leaver } from "./types";
+import type { Doc, Gap, Knowledge, Leaver, Recipient, Share } from "./types";
 import { COLORS, LINK_LABELS, colorOf, labelOf } from "./theme";
 
-interface Props { leaver: Leaver; successor: string; knowledge: Knowledge[]; gaps: Gap[]; docs: Doc[]; onBack: () => void }
+interface Props { leaver: Leaver; share: Share; recipients: Recipient[]; onViewAs: (recipientId: string) => void; onBack: () => void }
 
 type Tab = "home" | "ask" | "map" | "connect";
 const TABS: { id: Tab; label: string; icon: string; pill?: string }[] = [
@@ -17,7 +17,10 @@ const TABS: { id: Tab; label: string; icon: string; pill?: string }[] = [
   { id: "connect", label: "Use in your AI tools", icon: "↗", pill: "MCP" },
 ];
 
-export function Successor({ leaver, successor, knowledge, gaps, docs, onBack }: Props) {
+export function Successor({ leaver, share, recipients, onViewAs, onBack }: Props) {
+  // Everything on this page comes from the share the server built for this person
+  const { recipient, knowledge, documents: docs, answers: gaps } = share;
+  const successor = recipient.name;
   const params = new URLSearchParams(location.search);
   const [tab, setTabState] = useState<Tab>(TABS.some((t) => t.id === params.get("tab")) ? (params.get("tab") as Tab) : "home");
   const [selected, setSelected] = useState<string | null>(params.get("node"));
@@ -46,14 +49,15 @@ export function Successor({ leaver, successor, knowledge, gaps, docs, onBack }: 
   return (
     <>
       <Shell
-        person={{ initial: successor[0], name: successor, role: "Taking over" }}
+        person={{ initial: successor[0], name: successor, role: recipient.role || "Receiving the handover" }}
         items={TABS} active={tab} onSelect={(id) => setTab(id as Tab)} onBack={onBack}
-        foot={<><span className="status-dot" /> Synced from Drive<br /><small>{leaver.documents} documents · Gemini reviewed</small></>}
+        foot={<><span className="status-dot" /> Shared by {first}<br /><small>{docs.length} of {share.files_total} files · released by {first}</small></>}
+        actions={<ViewAs recipients={recipients} current={recipient.id} onChange={onViewAs} />}
         breadcrumb={`${successor.split(" ")[0]}'s workspace / ${tab === "home" ? "Overview" : label}`}
         title={tab === "home" ? `${first}'s work` : label}
       >
-        {tab === "home" && <HomeDashboard leaver={leaver} knowledge={knowledge} docs={docs} gaps={gaps} />}
-        {tab === "ask" && <Ask leaver={leaver} successor={successor} knowledge={knowledge} gaps={gaps} documents={leaver.documents} messages={messages} setMessages={setMessages} onSelect={setSelected} />}
+        {tab === "home" && <HomeDashboard leaver={leaver} recipient={recipient} knowledge={knowledge} docs={docs} gaps={gaps} />}
+        {tab === "ask" && <Ask leaver={leaver} recipient={recipient} knowledge={knowledge} gaps={gaps} documents={docs.length} messages={messages} setMessages={setMessages} onSelect={setSelected} />}
         {tab === "map" && (
           <div className="graph-wrap">
             <div className="map-tools">
@@ -78,7 +82,7 @@ export function Successor({ leaver, successor, knowledge, gaps, docs, onBack }: 
             </div>
           </div>
         )}
-        {tab === "connect" && <Connect leaver={leaver} successor={successor} />}
+        {tab === "connect" && <Connect leaver={leaver} successor={successor} accessKey={share.access_key} />}
       </Shell>
 
       {(item || gap) && <aside className="side">
@@ -133,8 +137,18 @@ export function Successor({ leaver, successor, knowledge, gaps, docs, onBack }: 
   );
 }
 
+/** Who is looking at this page. A demo switch: a real deployment takes the person from their Google sign-in. */
+function ViewAs({ recipients, current, onChange }: { recipients: Recipient[]; current: string; onChange: (id: string) => void }) {
+  return <label className="view-as" title="Demo switch. In a real deployment this is your Google sign-in.">
+    <span>Viewing as</span>
+    <select value={current} onChange={(e) => onChange(e.target.value)}>
+      {recipients.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+    </select>
+  </label>;
+}
+
 /** Ben's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
-function HomeDashboard({ leaver, knowledge, docs, gaps }: { leaver: Leaver; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
+function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
   const [timelineMode, setTimelineMode] = useState<"past" | "upcoming">("past");
   const today = new Date();
   const daysLeft = Math.max(0, Math.ceil((new Date(`${leaver.last_day}T23:59:59`).getTime() - today.getTime()) / 86400000));
@@ -158,7 +172,7 @@ function HomeDashboard({ leaver, knowledge, docs, gaps }: { leaver: Leaver; know
   return <div className="home-dashboard">
     <div className="home-metrics">
       <div className="home-metric accent"><small>Days until Maya leaves</small><strong>{daysLeft}</strong><span>Maya's last day · {formatDate(leaver.last_day)}</span></div>
-      <div className="home-metric"><small>Documents from Maya</small><strong>{leaver.documents}</strong><span>Drive + Calendar sources</span></div>
+      <div className="home-metric"><small>Documents from Maya</small><strong>{docs.length}</strong><span>Shared with you</span></div>
       <div className="home-metric"><small>Maya's knowledge</small><strong>{knowledge.length}</strong><span>Decisions, rules & work</span></div>
       <div className="home-metric readiness-metric"><small>Ready to pick up</small><strong>{readiness}%</strong><span>{openGaps ? `${openGaps} gaps to clarify` : "No open questions"}</span><i style={{ width: `${readiness}%` }} /></div>
     </div>
@@ -173,7 +187,7 @@ function HomeDashboard({ leaver, knowledge, docs, gaps }: { leaver: Leaver; know
       </div>
     </section>
     <div className="home-grid">
-      <section className="home-card timeline-card"><div className="home-card-head"><div><span className="eyebrow">Maya's activity</span><h3>{timelineMode === "past" ? "What Maya has been doing" : "What Ben needs to pick up"}</h3></div><div className="timeline-toggle"><button className={timelineMode === "past" ? "on" : ""} onClick={() => setTimelineMode("past")}>Past month</button><button className={timelineMode === "upcoming" ? "on" : ""} onClick={() => setTimelineMode("upcoming")}>Upcoming</button></div></div>
+      <section className="home-card timeline-card"><div className="home-card-head"><div><span className="eyebrow">Maya's activity</span><h3>{timelineMode === "past" ? "What Maya has been doing" : `What ${recipient.name.split(" ")[0]} needs to pick up`}</h3></div><div className="timeline-toggle"><button className={timelineMode === "past" ? "on" : ""} onClick={() => setTimelineMode("past")}>Past month</button><button className={timelineMode === "upcoming" ? "on" : ""} onClick={() => setTimelineMode("upcoming")}>Upcoming</button></div></div>
         {timeline.length ? <div className="timeline">{timeline.map((doc) => <div className="timeline-item" key={doc.id}><span className="timeline-dot" /><div><small>{formatDate(doc.modified_at)} · {doc.kind}</small><b>{doc.title}</b><p>{doc.path}</p></div></div>)}</div> : <div className="home-empty">No dated activity found.</div>}
       </section>
       <div className="home-side-stack">

@@ -15,7 +15,17 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from handover.config import settings
-from handover.models import Document, Gap, HandoverState, InterviewState, Knowledge, Leaver, RawGap, RawKnowledge
+from handover.models import (
+    Document,
+    Gap,
+    HandoverState,
+    InterviewState,
+    Knowledge,
+    Leaver,
+    RawGap,
+    RawKnowledge,
+    SharingPlan,
+)
 
 COLLECTIONS = ["documents", "raw_knowledge", "raw_gaps", "knowledge", "gaps"]
 
@@ -55,6 +65,21 @@ class Store:
 
     def save_token(self, token: dict) -> None:
         self._put("google-token", token)
+
+    # ---- the sharing plan, and each recipient's own knowledge ----
+    def plan(self) -> SharingPlan:
+        d = self._get("plan")
+        return SharingPlan.model_validate(d) if d else SharingPlan()
+
+    def save_plan(self, plan: SharingPlan) -> None:
+        self._put("plan", plan.model_dump(mode="json"))
+
+    def shared_knowledge(self, recipient_id: str) -> list[Knowledge]:
+        """The knowledge built for one recipient from only the files they were given."""
+        return [Knowledge.model_validate(d) for d in self._read(f"shared-{recipient_id}").values()]
+
+    def save_shared_knowledge(self, recipient_id: str, items: list[Knowledge]) -> None:
+        self._write(f"shared-{recipient_id}", {k.id: k.model_dump(mode="json") for k in items})
 
     # ---- submitted handover ----
     def handover(self) -> HandoverState:
@@ -153,10 +178,11 @@ class Store:
 
     def copy_to(self, other: "Store") -> None:
         """Copy everything this leaver has into another store, such as local files into Firestore."""
-        for name in ("leaver", "google-token", "handover", "interview"):
+        for name in ("leaver", "google-token", "handover", "interview", "plan"):
             if (d := self._get(name)) is not None:
                 other._put(name, d)
-        for collection in COLLECTIONS:
+        shared = [f"shared-{r.id}" for r in self.plan().recipients]
+        for collection in COLLECTIONS + shared:
             other._write(collection, self._read(collection))
 
     # ---- primitives: single records (leaver, google-token, handover, interview) and whole collections ----

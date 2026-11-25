@@ -1,4 +1,4 @@
-import type { AskAnswer, ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver } from "./types";
+import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -51,13 +51,13 @@ export const api = {
       method: "PATCH", headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "answered", answer }),
     }),
-  ask: (id: string, body: { question: string; history: ChatTurn[]; successor?: string }) =>
-    mutate<AskAnswer>(`/leavers/${id}/ask`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-    }),
+  recipients: (id: string) => get<Recipient[]>(`/leavers/${id}/recipients`),
+  /** What one recipient may see. Fails with the server's reason if the handover is not released to them. */
+  share: (id: string, recipientId: string) => mutate<Share>(`/leavers/${id}/shares/${recipientId}`, { method: "GET" }),
+  release: (id: string) => mutate<HandoverState>(`/leavers/${id}/release`, { method: "POST" }),
   /** The chat answer as Gemini writes it: onText gets each new piece; resolves with the sources and follow-ups. */
-  askStream: async (id: string, body: { question: string; history: ChatTurn[]; successor?: string }, onText: (text: string) => void) => {
-    const r = await fetch(`${BASE}/leavers/${id}/ask/stream`, {
+  askStream: async (id: string, recipientId: string, body: { question: string; history: ChatTurn[] }, onText: (text: string) => void) => {
+    const r = await fetch(`${BASE}/leavers/${id}/shares/${recipientId}/ask/stream`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
     if (!r.ok || !r.body) {

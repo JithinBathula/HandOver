@@ -11,11 +11,12 @@ interface Props {
   onRefresh: () => Promise<void>;
   onSubmit: () => Promise<void>;
   onOpenSuccessor: () => void;
+  onReview: () => void;  // go to the final step, where the leaver approves and releases
 }
 
 type AvatarMode = "idle" | "speaking" | "listening" | "thinking";
 
-export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSubmit, onOpenSuccessor }: Props) {
+export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSubmit, onOpenSuccessor, onReview }: Props) {
   const [interview, setInterview] = useState<InterviewState | null>(null);
   const [avatarMode, setAvatarMode] = useState<AvatarMode>("idle");
   const [typedAnswer, setTypedAnswer] = useState("");
@@ -192,11 +193,13 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
       <Avatar mode="idle" />
       <span className="eyebrow">Conversation complete</span>
       <h1>That’s the story captured.</h1>
-      <p>{leaver.handover.status === "reviewing" ? "Gemini is now comparing the conversation with the source material for any important remaining gap." : leaver.handover.status === "complete" ? "The final review passed. The onboarding workspace is unlocked for the next person." : `Ari saved ${interview.turns.filter((turn) => turn.sufficient).length} answers as handover context. You can review them in Written questions, or send everything through the final completeness check.`}</p>
+      <p>{leaver.handover.status === "reviewing" ? "Gemini is now comparing the conversation with the source material for any important remaining gap." : leaver.handover.status === "complete" ? (leaver.handover.released_at ? "The handover is released. Each person can now see their share." : "The final review passed. Nothing is shared until you approve it.") : `Ari saved ${interview.turns.filter((turn) => turn.sufficient).length} answers as handover context. You can review them in Written questions, or send everything through the final completeness check.`}</p>
       {error && <span className="form-error">{error}</span>}
       {leaver.handover.status === "reviewing" && <span className="checking"><span className="spinner" /> Gemini is reviewing the handover…</span>}
       {!["reviewing", "complete"].includes(leaver.handover.status) && <button className="btn primary interview-start" disabled={busy} onClick={submitFinal}>{busy ? "Submitting…" : "Submit handover for final review"} <i>→</i></button>}
-      {leaver.handover.status === "complete" && <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what Ben gets <i>→</i></button>}
+      {leaver.handover.status === "complete" && (leaver.handover.released_at
+        ? <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what Ben gets <i>→</i></button>
+        : <button className="btn primary interview-start" onClick={onReview}>Review and release <i>→</i></button>)}
     </section>
   );
 

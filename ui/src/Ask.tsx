@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { STARTERS } from "./story";
 import { COLORS, colorOf, labelOf } from "./theme";
-import type { AskAnswer, Gap, Knowledge, Leaver } from "./types";
+import type { AskAnswer, Gap, Knowledge, Leaver, Recipient } from "./types";
 
 export interface Message { role: "user" | "assistant"; text: string; answer?: AskAnswer; error?: boolean; streaming?: boolean }
 
 interface Props {
-  leaver: Leaver; successor: string; knowledge: Knowledge[]; gaps: Gap[]; documents: number;
+  leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; gaps: Gap[]; documents: number;
   messages: Message[]; setMessages: (update: (m: Message[]) => Message[]) => void; onSelect: (id: string) => void;
 }
 
-export function Ask({ leaver, successor, knowledge, gaps, documents, messages, setMessages, onSelect }: Props) {
+export function Ask({ leaver, recipient, knowledge, gaps, documents, messages, setMessages, onSelect }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -32,7 +32,7 @@ export function Ask({ leaver, successor, knowledge, gaps, documents, messages, s
     // Every update rewrites the reply in progress, the last message
     const update = (change: (reply: Message) => Message) => setMessages((m) => [...m.slice(0, -1), change(m[m.length - 1])]);
     try {
-      const end = await api.askStream(leaver.id, { question: q, history, successor }, (piece) => update((r) => ({ ...r, text: r.text + piece })));
+      const end = await api.askStream(leaver.id, recipient.id, { question: q, history }, (piece) => update((r) => ({ ...r, text: r.text + piece })));
       update((r) => ({ ...r, streaming: false, answer: { answer: r.text, ...end } }));
     } catch (e) {
       update(() => ({ role: "assistant", text: `Couldn't answer that: ${e instanceof Error ? e.message : e}`, error: true }));
@@ -50,8 +50,8 @@ export function Ask({ leaver, successor, knowledge, gaps, documents, messages, s
         {messages.length === 0 ? (
           <div className="ask-welcome">
             <div className="ask-orb" aria-hidden><i /><i /><i /></div>
-            <h1>Hi {successor.split(" ")[0]}. Ask anything about {first}'s work.</h1>
-            <p>Answers come only from {first}'s <b>{documents} documents</b> and the <b>{answered} answers</b> {first} gave in person. Every answer shows where it came from.</p>
+            <h1>Hi {recipient.name.split(" ")[0]}. Ask anything about {first}'s work.</h1>
+            <p>Answers come only from the <b>{documents} {documents === 1 ? "document" : "documents"}</b> {first} shared with you and the <b>{answered} answers</b> {first} gave about them. Every answer shows where it came from.</p>
             <div className="ask-starters">
               {STARTERS.map((s) => <button key={s} onClick={() => send(s)}>{s}<span>→</span></button>)}
             </div>
@@ -88,7 +88,7 @@ export function Ask({ leaver, successor, knowledge, gaps, documents, messages, s
         />
         <button className="send" disabled={!draft.trim() || busy} aria-label="Send">↑</button>
       </form>
-      <div className="ask-foot">Gemini answers from the handover only · nothing is made up · sources open on the right</div>
+      <div className="ask-foot">Gemini only sees what was shared with you · nothing is made up · sources open on the right</div>
     </div>
   );
 }

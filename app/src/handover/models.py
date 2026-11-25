@@ -42,6 +42,8 @@ class HandoverState(BaseModel):
     remaining_gap_ids: list[str] = Field(default_factory=list)
     rounds: int = 0  # reviews run since the last restart or sync
     error: str | None = None
+    # Set when the leaver approves the result. Until then no recipient can see anything.
+    released_at: datetime | None = None
 
 
 class InterviewChapter(BaseModel):
@@ -97,6 +99,43 @@ class Leaver(BaseModel):
         return "-".join("".join(c if c.isalnum() else " " for c in name.lower()).split())
 
 
+class Recipient(BaseModel):
+    """Someone the leaver hands knowledge to."""
+
+    id: str
+    name: str
+    role: str = ""  # in the leaver's words, such as "takes over the Summit"
+    access_key: str  # what this person's AI tools send to the MCP server
+
+    @staticmethod
+    def make_id(name: str) -> str:
+        return Leaver.make_id(name)
+
+
+class PlannedFile(BaseModel):
+    """One file the app may read, and who gets the knowledge that comes from it."""
+
+    document_id: str  # the id the Document gets once the file is read
+    title: str
+    path: str
+    kind: str
+    recipient_ids: list[str] = Field(default_factory=list)
+
+
+class SharingPlan(BaseModel):
+    """What the leaver agreed to: which files are read and who gets each one. Nothing is read before
+    `accepted_at` is set, and a file that is not listed here is never opened."""
+
+    instruction: str = ""  # the leaver's own words
+    recipients: list[Recipient] = Field(default_factory=list)
+    files: list[PlannedFile] = Field(default_factory=list)
+    accepted_at: datetime | None = None
+
+    def files_for(self, recipient_id: str) -> set[str]:
+        """The document ids this recipient was given."""
+        return {f.document_id for f in self.files if recipient_id in f.recipient_ids}
+
+
 class Document(BaseModel):
     """One file from the leaver's Drive, or one calendar, as plain text."""
 
@@ -145,6 +184,8 @@ class KnowledgeFields(BaseModel):
     working_notes: str | None = None
     due: str | None = None
     owner: str | None = None
+    # About the leaver's private life (health, family, pay, job search), not the work being handed over
+    personal: bool = False
 
 
 class RawKnowledge(KnowledgeFields):
@@ -187,6 +228,7 @@ class Knowledge(KnowledgeFields):
     id: str
     sources: list[Source]
     links: list[Link] = Field(default_factory=list)
+    hidden: bool = False  # held back from every recipient. Personal items start hidden; the leaver can change it.
 
 
 class Gap(BaseModel):
@@ -201,6 +243,7 @@ class Gap(BaseModel):
     priority: int = Field(ge=1, le=5, description="5 = ask this first")
     status: Literal["open", "answered", "dropped"] = "open"
     answer: str | None = None
+    hidden: bool = False  # the answer is held back from every recipient
     # Demo only (handover demo-prep): what the leaver remembers, shown to a visitor playing them, and their answer.
     # A gap with an answer but no hint is answered for the visitor, so the demo asks only the few that matter.
     demo_hint: str | None = None

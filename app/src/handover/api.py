@@ -12,7 +12,8 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from handover.ask import AskAnswer, Turn, ask, ask_stream
+from handover.access import NoAccess, release, share_for
+from handover.ask import Turn, ask_stream
 from handover.interview import advance_interview, answer_interview, check_written_answer, start_interview
 from handover.llm.gemini import Gemini
 from handover.models import (
@@ -24,6 +25,7 @@ from handover.models import (
     Knowledge,
     KnowledgeType,
     Leaver,
+    Recipient,
 )
 from handover.pipeline import sync
 from handover.review_handover import review_handover
@@ -300,35 +302,76 @@ def list_gaps(leaver_id: str, status: Literal["open", "answered", "dropped"] | N
     return sorted((g for g in gaps if not status or g.status == status), key=lambda g: -g.priority)
 
 
-# ---- the successor's assistant ----
+# ---- what each recipient sees ----
+# Every route below reads through share_for(), which is where the access rules live (access.py). In this demo the
+# recipient is named in the URL; a real deployment takes it from Google sign-in instead.
+class RecipientView(BaseModel):
+    id: str
+    name: str
+    role: str
+
+
+class ShareView(BaseModel):
+    recipient: RecipientView
+    documents: list[DocumentView]
+    knowledge: list[Knowledge]
+    answers: list[Gap]
+    files_total: int
+    access_key: str  # for this person's own AI tools (the MCP server)
+
+
 class AskBody(BaseModel):
     question: str
     history: list[Turn] = []
-    successor: str | None = None
 
 
-@app.post("/leavers/{leaver_id}/ask", response_model=AskAnswer)
-def ask_question(leaver_id: str, body: AskBody) -> AskAnswer:
-    """The successor's chat: Gemini answers from the knowledge base only and cites the records it used."""
-    store = _store(leaver_id)
-    if not body.question.strip():
-        raise HTTPException(400, "ask a question first")
+def _share(leaver_id: str, recipient_id: str):
     try:
-        return ask(store, body.question, body.history, body.successor)
-    except Exception as error:
-        raise HTTPException(502, f"Gemini could not answer: {error}") from error
+        return share_for(_store(leaver_id), recipient_id)
+    except NoAccess as error:
+        raise HTTPException(403, str(error)) from error
 
 
-@app.post("/leavers/{leaver_id}/ask/stream")
-def ask_question_stream(leaver_id: str, body: AskBody) -> StreamingResponse:
-    """The chat's answer as it is written: one JSON object per line, text pieces first, then the sources."""
+@app.get("/leavers/{leaver_id}/recipients", response_model=list[RecipientView])
+def list_recipients(leaver_id: str) -> list[Recipient]:
+    """The people this handover is for. Names only: what each one may see is behind /shares."""
+    return _store(leaver_id).plan().recipients
+
+
+@app.post("/leavers/{leaver_id}/release", response_model=HandoverState)
+def release_handover(leaver_id: str) -> HandoverState:
+    """The leaver approves the result. Only now can the recipients see their share."""
     store = _store(leaver_id)
+    if store.handover().status != "complete":
+        raise HTTPException(409, "finish the final review before releasing the handover")
+    release(store)
+    return store.handover()
+
+
+@app.get("/leavers/{leaver_id}/shares/{recipient_id}", response_model=ShareView)
+def get_share(leaver_id: str, recipient_id: str) -> ShareView:
+    share = _share(leaver_id, recipient_id)
+    return ShareView(
+        recipient=RecipientView(**share.recipient.model_dump()),
+        documents=[DocumentView(**d.model_dump(mode="json")) for d in sorted(share.documents, key=lambda d: d.path)],
+        knowledge=sorted(share.knowledge, key=lambda k: -len(k.sources)),
+        answers=sorted(share.answers, key=lambda g: -g.priority),
+        files_total=share.files_total,
+        access_key=share.recipient.access_key,
+    )
+
+
+@app.post("/leavers/{leaver_id}/shares/{recipient_id}/ask/stream")
+def ask_question_stream(leaver_id: str, recipient_id: str, body: AskBody) -> StreamingResponse:
+    """The chat's answer as it is written: one JSON object per line, text pieces first, then the sources.
+    Gemini is given only this recipient's share."""
+    share = _share(leaver_id, recipient_id)
     if not body.question.strip():
         raise HTTPException(400, "ask a question first")
 
     def lines():
         try:
-            for event in ask_stream(store, body.question, body.history, body.successor):
+            for event in ask_stream(share, body.question, body.history):
                 yield json.dumps(event) + "\n"
         except Exception as error:
             yield json.dumps({"error": f"Gemini could not answer: {error}"}) + "\n"
@@ -352,6 +395,6 @@ def update_gap(leaver_id: str, gap_id: str, body: GapUpdate) -> Gap:
     store.save_gap(gap)
     handover = store.handover()
     if handover.status == "complete":
-        handover.status, handover.completed_at = "draft", None
+        handover.status, handover.completed_at, handover.released_at = "draft", None, None
         store.save_handover(handover)
     return gap

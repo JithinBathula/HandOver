@@ -5,11 +5,10 @@ import { Intro } from "./Intro";
 import { Landing, SuccessorGate } from "./Landing";
 import { LeaverView } from "./LeaverView";
 import { Successor } from "./Successor";
-import type { Doc, Gap, Knowledge, Leaver } from "./types";
+import type { Doc, Gap, Knowledge, Leaver, Recipient, Share } from "./types";
 import { WhosWho } from "./WhosWho";
 
 const LEAVER_ID = "maya-tan";
-const SUCCESSOR = "Ben Ong";
 const INTRO_SEEN = "handover.introSeen";
 const BEN_INTRO_SEEN = "handover.benIntroSeen";
 
@@ -39,15 +38,26 @@ export default function App() {
   const [gaps, setGaps] = useState<Gap[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // The people the handover is for, who the visitor is viewing as, and what the server lets that person see
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [viewer, setViewer] = useState<string | null>(new URLSearchParams(location.search).get("viewer"));
+  const [share, setShare] = useState<Share | null>(null);
+  const viewerId = recipients.some((r) => r.id === viewer) ? viewer! : recipients[0]?.id;
 
   const load = useCallback(async () => {
     try {
-      const [l, k, g, d] = await Promise.all([api.leaver(LEAVER_ID), api.knowledge(LEAVER_ID), api.gaps(LEAVER_ID), api.documents(LEAVER_ID)]);
-      setLeaver(l); setKnowledge(k); setGaps(g); setDocs(d); setError(null);
+      const [l, k, g, d, r] = await Promise.all([api.leaver(LEAVER_ID), api.knowledge(LEAVER_ID), api.gaps(LEAVER_ID), api.documents(LEAVER_ID), api.recipients(LEAVER_ID)]);
+      setLeaver(l); setKnowledge(k); setGaps(g); setDocs(d); setRecipients(r); setError(null);
     } catch (e) { setError(String(e)); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // A recipient's page shows only their share. The server refuses it until the leaver has released the handover.
+  const released = leaver?.handover.released_at;
+  useEffect(() => {
+    setShare(null);
+    if (viewerId && released) api.share(LEAVER_ID, viewerId).then(setShare).catch(() => setShare(null));
+  }, [viewerId, released]);
   useEffect(() => {
     if (leaver?.sync.state !== "running" && leaver?.handover.status !== "reviewing") return;
     const t = setInterval(async () => {
@@ -69,6 +79,16 @@ export default function App() {
     const handover = await api.submit(LEAVER_ID);
     setLeaver((current) => current ? { ...current, handover } : current);
   };
+  const release = async () => {
+    const handover = await api.release(LEAVER_ID);
+    setLeaver((current) => current ? { ...current, handover } : current);
+  };
+  const viewAs = (recipientId: string) => {
+    setViewer(recipientId);
+    const url = new URL(location.href);
+    url.searchParams.set("viewer", recipientId);
+    history.replaceState(null, "", url);
+  };
   // Restarting the demo also replays both stories, so the next visitor follows the whole flow
   const restart = async () => {
     await api.restart(LEAVER_ID);
@@ -82,17 +102,19 @@ export default function App() {
   if (view === "intro") return <Intro onStart={() => { markIntroSeen(); choose("leaver"); }} onSkip={() => { markIntroSeen(); choose("landing"); }} />;
   if (error) return <div className="empty" style={{ paddingTop: 120 }}>Can't reach the API.<small>Start it with <code>uv run uvicorn handover.api:app --port 8080</code> in app/, then reload. ({error})</small></div>;
   if (!leaver) return <div className="loading-page"><span>Hand<i>over</i></span></div>;
-  // Ben's page opens when Maya's handover is complete
-  const bens = view === "successor";
-  const gated = bens && leaver.handover.status !== "complete";
+  // A recipient's page opens only once Maya has released the handover and the server has returned their share
+  const bens = view === "successor" || view === "ben-intro";
+  const gated = bens && !share;
+  const successorName = recipients[0]?.name ?? "the successor";
   // After Maya's handover, a few slides lead into Ben's page, opening the tab the visitor picks
-  if (view === "ben-intro" || (bens && !gated && !benSeen)) return <BenIntro leaver={leaver} knowledge={knowledge} gaps={gaps} onOpen={(tab) => {
+  const isSuccessor = viewerId === recipients[0]?.id;
+  if (share && isSuccessor && (view === "ben-intro" || !benSeen) && bens) return <BenIntro leaver={leaver} knowledge={share.knowledge} gaps={share.answers} onOpen={(tab) => {
     const url = new URL(location.href); url.searchParams.set("tab", tab); history.replaceState(null, "", url);
     try { localStorage.setItem(BEN_INTRO_SEEN, "1"); } catch { /* private mode: the slides show again next time */ }
     setBenSeen(true);
     choose("successor");
   }} />;
-  if (view === "landing") return <><Landing leaver={leaver} gaps={gaps} successorName={SUCCESSOR} onChoose={choose} onReplay={() => choose("intro")} /><WhosWho /></>;
+  if (view === "landing") return <><Landing leaver={leaver} gaps={gaps} successorName={successorName} onChoose={choose} onReplay={() => choose("intro")} /><WhosWho /></>;
   return (
     <div className="app">
       <WhosWho />
@@ -100,8 +122,8 @@ export default function App() {
         {bens
           ? gated
             ? <SuccessorGate leaver={leaver} gaps={gaps} onBack={() => choose("landing")} onSwitch={() => choose("leaver")} />
-            : <Successor leaver={leaver} successor={SUCCESSOR} knowledge={knowledge} gaps={gaps} docs={docs} onBack={() => choose("landing")} />
-          : <LeaverView leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onBack={() => choose("landing")} onRestart={restart} onRefresh={load} onSubmit={submit} onOpenSuccessor={() => choose("ben-intro")} onAnswered={(g) => setGaps((all) => all.map((x) => (x.id === g.id ? g : x)))} />}
+            : <Successor key={share!.recipient.id} leaver={leaver} share={share!} recipients={recipients} onViewAs={viewAs} onBack={() => choose("landing")} />
+          : <LeaverView leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onBack={() => choose("landing")} onRestart={restart} onRefresh={load} onSubmit={submit} onRelease={release} recipients={recipients} onOpenSuccessor={() => choose("ben-intro")} onAnswered={(g) => setGaps((all) => all.map((x) => (x.id === g.id ? g : x)))} />}
       </main>
     </div>
   );

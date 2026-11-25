@@ -1,26 +1,29 @@
-"""The successor's assistant: answers questions from the leaver's knowledge base only, citing the records it used.
-Shared by the chat in the UI and the MCP server."""
+"""The recipient's assistant: answers questions from the part of the handover shared with them, citing the records it
+used. Shared by the chat in the UI and the MCP server. It is given a Share (see access.py), so records the reader may
+not see never reach Gemini."""
 
 import json
 from collections.abc import Iterator
 
 from pydantic import BaseModel, Field
 
+from handover.access import Share
 from handover.llm.gemini import Gemini
-from handover.models import Gap, Knowledge, Leaver
-from handover.store import Store
+from handover.models import Gap, Knowledge
 
-ASK_SYSTEM = """You are the handover assistant for {successor_hint}, who is taking over {name}'s work ({role}).
+ASK_SYSTEM = """You are the handover assistant for {reader}, who is receiving knowledge from {name} ({role}).
 {name}'s last day is {last_day}. You answer from the knowledge base below and nothing else: records extracted from
-{name}'s documents, and answers {name} gave in person before leaving.
+{name}'s documents, and answers {name} gave in person before leaving. The knowledge base holds only what {name}
+chose to share with {reader}; other parts of the handover may exist that {reader} was not given.
 
 Rules:
-- Answer the question directly first, in plain language, then add the detail the reader needs to act.
+- You are talking to {reader}: say "you", never their name. Answer the question directly first, in plain language,
+  then add the detail they need to act.
 - Keep it short: 2-6 sentences, or a few bullets when listing things. Use **bold** for names, dates and amounts.
 - Prefer {name}'s own answers when they explain a reason; they are the only place some reasons are written down.
 - Cite every record you relied on in `cited_ids`, using only ids from the knowledge base.
-- If the knowledge base does not say, say so plainly and name the person or document most likely to know.
-  Never invent people, dates, amounts or reasons.
+- If the knowledge base does not say, say plainly that it is not in what was shared with them, and name the
+  person most likely to know. Never invent people, dates, amounts or reasons, and never guess at what was held back.
 - Suggest 2-3 short follow-up questions the reader could ask next, answerable from the knowledge base.
 """
 
@@ -66,26 +69,22 @@ def answer_line(gap: Gap) -> str:
     return f"[{gap.id}] Q: {gap.question}\nA: {gap.answer}"
 
 
-def _prompt(store: Store, question: str, history: list[Turn] | None, successor: str | None) -> tuple[str, str, set[str]]:
+def _prompt(share: Share, question: str, history: list[Turn] | None) -> tuple[str, str, set[str]]:
     """The system instruction, the prompt, and the ids an answer may cite."""
-    leaver: Leaver = store.leaver()  # type: ignore[assignment]
-    knowledge = store.knowledge()
-    answered = [g for g in store.gaps() if g.status == "answered" and g.answer]
-    system = ASK_SYSTEM.format(successor_hint=successor or "the successor", name=leaver.name, role=leaver.role,
-                               last_day=leaver.last_day)
+    leaver = share.leaver
+    system = ASK_SYSTEM.format(reader=share.recipient.name, name=leaver.name, role=leaver.role, last_day=leaver.last_day)
     prompt = ASK_PROMPT.format(
         name=leaver.name,
-        knowledge="\n".join(knowledge_line(k) for k in knowledge) or "(empty)",
-        answers="\n".join(answer_line(g) for g in answered) or "(none yet)",
+        knowledge="\n".join(knowledge_line(k) for k in share.knowledge) or "(empty)",
+        answers="\n".join(answer_line(g) for g in share.answers) or "(none yet)",
         history="\n".join(f"{t.role}: {t.text}" for t in (history or [])[-8:]) or "(none)",
         question=question.strip(),
     )
-    return system, prompt, {k.id for k in knowledge} | {g.id for g in answered}
+    return system, prompt, {k.id for k in share.knowledge} | {g.id for g in share.answers}
 
 
-def ask(store: Store, question: str, history: list[Turn] | None = None, successor: str | None = None,
-        gemini: Gemini | None = None) -> AskAnswer:
-    system, prompt, known = _prompt(store, question, history, successor)
+def ask(share: Share, question: str, history: list[Turn] | None = None, gemini: Gemini | None = None) -> AskAnswer:
+    system, prompt, known = _prompt(share, question, history)
     result = (gemini or Gemini()).generate_structured(prompt, AskAnswer, system=system, temperature=0.2)
     result.cited_ids = [i for i in dict.fromkeys(result.cited_ids) if i in known]
     return result
@@ -96,11 +95,10 @@ Write the answer as markdown. Then, on its own line, write {SOURCES_MARKER!r} fo
 {{"cited_ids": [...], "follow_ups": [...]}}. Write nothing after the JSON."""
 
 
-def ask_stream(store: Store, question: str, history: list[Turn] | None = None, successor: str | None = None,
-               gemini: Gemini | None = None) -> Iterator[dict]:
+def ask_stream(share: Share, question: str, history: list[Turn] | None = None, gemini: Gemini | None = None) -> Iterator[dict]:
     """The same answer as ask(), streamed for the chat: {"text": ...} events as Gemini writes, then one
     {"cited_ids": [...], "follow_ups": [...]} event once the sources line has arrived."""
-    system, prompt, known = _prompt(store, question, history, successor)
+    system, prompt, known = _prompt(share, question, history)
     written, sent = "", 0
     for piece in (gemini or Gemini()).stream_text(prompt, system=system + STREAM_FORMAT):
         written += piece

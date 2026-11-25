@@ -80,8 +80,31 @@ class LinkResult(BaseModel):
 
 
 def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> tuple[list[Knowledge], list[Gap]]:
-    """Merge the raw layer into Knowledge items with links. Returns the items and any contradiction gaps."""
-    raw = {r.id: r for r in store.raw_knowledge()}
+    """Merge the whole raw layer into Knowledge items with links, and store them. Returns the items and any
+    contradiction gaps."""
+    merged, contradictions = merge(store.raw_knowledge(), gemini, leaver, role, today, last_day, log)
+    store.replace_knowledge(merged)
+    return merged, contradictions
+
+
+def consolidate_shares(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> None:
+    """For every recipient who was given only some of the files, merge the raw items from those files alone and
+    store the result as that person's own knowledge. Someone given every file reads the main merged knowledge."""
+    plan = store.plan()
+    every_file = {f.document_id for f in plan.files}
+    for recipient in plan.recipients:
+        mine = plan.files_for(recipient.id)
+        if mine == every_file:
+            continue
+        log(f"  {recipient.name}: {len(mine)} of {len(every_file)} files")
+        raw = [r for r in store.raw_knowledge() if r.document_id in mine]
+        knowledge, _ = merge(raw, gemini, leaver, role, today, last_day, log) if raw else ([], [])
+        store.save_shared_knowledge(recipient.id, knowledge)
+
+
+def merge(raw_items: list[RawKnowledge], gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> tuple[list[Knowledge], list[Gap]]:
+    """Merge these raw items, and only these, into Knowledge items with links. Nothing is stored."""
+    raw = {r.id: r for r in raw_items}
     by_type: dict[KnowledgeType, list[RawKnowledge]] = defaultdict(list)
     for r in raw.values():
         by_type[r.type].append(r)
@@ -112,7 +135,6 @@ def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str
         sources = [s for i in kids for s in by_id[i].sources[:1]]
         contradictions.append(Gap(id="g-" + _hash("contradiction:" + ":".join(sorted(kids))), question=c.question,
                                   why_it_matters=c.why_it_matters, sources=sources, knowledge_ids=kids, priority=4))
-    store.replace_knowledge(merged)
     return merged, contradictions
 
 

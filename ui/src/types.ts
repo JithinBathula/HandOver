@@ -9,12 +9,13 @@ export interface Knowledge {
   kind: "person" | "organisation" | "thing" | null; working_notes: string | null;
   due: string | null; owner: string | null;
   sources: Source[]; links: Link[];
+  personal?: boolean; hidden?: boolean;
 }
 
 export interface Gap {
   id: string; question: string; why_it_matters: string; sources: Source[];
   knowledge_ids: string[]; priority: number; status: "open" | "answered" | "dropped"; answer: string | null;
-  demo_hint?: string | null; demo_answer?: string | null;
+  demo_hint?: string | null; demo_answer?: string | null; hidden?: boolean;
 }
 
 export interface Doc { id: string; title: string; path: string; kind: string; author: string | null; modified_at: string | null; url: string | null; extracted: boolean }
@@ -24,6 +25,7 @@ export interface HandoverState {
   submitted_at: string | null; reviewed_at: string | null; completed_at: string | null;
   answers: { gap_id: string; question: string; answer: string }[];
   remaining_gap_ids: string[]; rounds: number; error: string | null;
+  released_at: string | null;  // set when the leaver approves; until then no recipient sees anything
 }
 
 export interface InterviewChapter {
@@ -59,3 +61,12 @@ export interface CheckResponse { sufficient: boolean; message: string; follow_up
 
 export interface ChatTurn { role: "user" | "assistant"; text: string }
 export interface AskAnswer { answer: string; cited_ids: string[]; follow_ups: string[] }
+
+/** Someone the leaver hands knowledge to. */
+export interface Recipient { id: string; name: string; role: string }
+
+/** Everything one recipient is allowed to see. The server builds it; the UI never filters. */
+export interface Share {
+  recipient: Recipient; documents: Doc[]; knowledge: Knowledge[]; answers: Gap[];
+  files_total: number; access_key: string;
+}
