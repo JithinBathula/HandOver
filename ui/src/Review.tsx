@@ -38,7 +38,6 @@ export function Review({ leaver, plan, knowledge, gaps, onChanged, onRelease, on
 
   return (
     <div className="plan release">
-      <h1>{released ? "Handover released." : "Check and release."}</h1>
       <p className="release-lede">{released
         ? `${names} can open exactly what is below, and nothing else.`
         : `Your answers passed Gemini's final check. This is exactly what each person will be able to open.`}</p>
@@ -61,7 +60,6 @@ export function Review({ leaver, plan, knowledge, gaps, onChanged, onRelease, on
             <div className="release-bar"><i style={{ width: `${plan.files.length ? (files.length / plan.files.length) * 100 : 0}%` }} /></div>
             <div className="release-files">
               <span>{files.length} of {plan.files.length} files{all ? ": every file in the plan" : `, and nothing from the other ${plan.files.length - files.length}`}</span>
-              {!all && files.map((f) => <i key={f.document_id}>{f.title}</i>)}
             </div>
           </div>;
         })}

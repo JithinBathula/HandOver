@@ -129,7 +129,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     : following ? (open.length ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.` : "Final check: follow-ups answered.")
     : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
     : status === "reviewing" ? "Checking your answers."
-    : status === "complete" ? null  // the release page has its own heading, in the middle
+    : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
     setMode("written");
