@@ -118,7 +118,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   // The final check may add follow-up questions. While any is open, the page is about those only.
   const status = leaver.handover.status;
   const followUps = steps.filter((g) => g.id.startsWith("g-review-") && leaver.handover.remaining_gap_ids.includes(g.id));
-  const following = status === "needs_answers" && followUps.some((g) => g.status === "open");
+  const following = status === "needs_answers" && followUps.length > 0;  // stays so once they are answered, until submitted
   const shown = following ? followUps : steps;  // the circles above the question
   const answeredBefore = steps.filter((g) => g.status === "answered" && !followUps.includes(g)).length;
   const atRelease = mode === "written" && status === "complete" && open.length === 0 && current === steps.length;
@@ -126,7 +126,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const count = (n: number, word: string) => `${["No", "One", "Two", "Three", "Four", "Five"][n] ?? n} ${word}${n === 1 ? "" : "s"}`;
 
   const title = mode === "interview" ? "Offboarding interview"
-    : following ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.`
+    : following ? (open.length ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.` : "Final check: follow-ups answered.")
     : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
     : status === "reviewing" ? "Checking your answers."
     : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
@@ -172,7 +172,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         <div className="restart-actions"><button className="btn" onClick={() => { setRestartOpen(false); setRestartText(""); }}>Cancel</button><button className="btn danger" disabled={restartText.trim().toLowerCase() !== "restart" || restarting} onClick={restart}>{restarting ? "Restarting…" : "Restart"}</button></div>
       </div>}
       {mode === "interview" ? <VideoInterview leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onRefresh={onRefresh} onSubmit={onSubmit} onOpenSuccessor={onOpenSuccessor} onReview={() => { setMode("written"); setStep(steps.length); }} /> : <>
-      {following && <p className="q-lede">Gemini read your {answeredBefore} answers together. {count(open.length, "thing")} would still leave {names} guessing.</p>}
+      {following && <p className="q-lede">Gemini read your {answeredBefore} answers together. {count(followUps.length, "thing")} would still leave {names} guessing.</p>}
       {!atRelease && status !== "reviewing" && <div className="stepper" role="tablist" aria-label="Questions">
         {following && <><button className="answered-pill" onClick={() => setStep(steps.length)}>✓ {answeredBefore} answered</button><span className="stepper-label">Follow-ups</span></>}
         {shown.map((g, n) => { const i = steps.indexOf(g); return <button key={g.id} role="tab" aria-selected={i === current} aria-label={label(g, i)} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : n + 1}</button>; })}
