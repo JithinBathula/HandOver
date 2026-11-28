@@ -59,7 +59,8 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     const after = [...steps.slice(i + 1), ...steps.slice(0, i)].find((g) => g.status === "open");
     return after ? steps.indexOf(after) : steps.length;
   };
-  const current = Math.min(step ?? (firstOpen === -1 ? steps.length : firstOpen), steps.length);
+  const ended = ["reviewing", "complete"].includes(leaver.handover.status);  // submitted: the page after the questions
+  const current = Math.min(step ?? (firstOpen !== -1 ? firstOpen : ended ? steps.length : Math.max(steps.length - 1, 0)), steps.length);
   const first = leaver.name.split(" ")[0];
   const docById = new Map(docs.map((d) => [d.id, d]));
 
@@ -70,14 +71,14 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     try {
       const saved = await Promise.all(fillable.map((g) => api.answer(leaver.id, g.id, g.demo_answer!)));
       saved.forEach(onAnswered);
-      setStep(steps.length);
+      setStep(steps.length - 1);  // the last question, where Submit is now ready
     } catch (e) { setFillError(e instanceof Error ? e.message : String(e)); }
     finally { setFilling(false); }
   };
 
   const submit = async () => {
     setSubmitting(true); setSubmitError(null);
-    try { await onSubmit(); }
+    try { await onSubmit(); setStep(null); }
     catch (e) { setSubmitError(e instanceof Error ? e.message : String(e)); }
     finally { setSubmitting(false); }
   };
@@ -135,6 +136,10 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   };
   const label = (g: Gap, i: number) => following && followUps.includes(g)
     ? `Follow-up ${followUps.indexOf(g) + 1} of ${followUps.length}` : `Question ${i + 1} of ${steps.length}`;
+  // Submit sits beside the question circles. Until every question is answered it is off, and says which are missing.
+  const missing = shown.filter((g) => g.status === "open").map((g) => shown.indexOf(g) + 1);
+  const missingText = missing.length === 0 ? null
+    : `${following ? "Follow-up" : "Question"}${missing.length === 1 ? "" : "s"} ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`} still ${missing.length === 1 ? "needs" : "need"} an answer`;
   const demoHelp = fillable.length > 0 && <button className="btn" disabled={filling} onClick={fillAll}>{filling ? "Saving answers…" : fillable.length === 1 ? "Fill in the last answer" : "Fill in all answers"}</button>;
 
   return (
@@ -170,16 +175,18 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       {!atRelease && <div className="stepper" role="tablist" aria-label="Questions">
         {following && <><button className="answered-pill" onClick={() => setStep(steps.length)}>✓ {answeredBefore} answered</button><span className="stepper-label">Follow-ups</span></>}
         {shown.map((g, n) => { const i = steps.indexOf(g); return <button key={g.id} role="tab" aria-selected={i === current} aria-label={label(g, i)} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : n + 1}</button>; })}
+        {!ended && <span className="submit-wrap" data-tip={missingText ?? undefined} tabIndex={missingText ? 0 : undefined}>
+          <button className="btn primary" disabled={!!missingText || submitting} aria-describedby={missingText ? "submit-why" : undefined} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"} →</button>
+          {missingText && <span id="submit-why" className="sr-only">{missingText}</span>}
+        </span>}
       </div>}
-      {fillError && <span className="form-error">{fillError}</span>}
+      {(fillError || submitError || (!ended && leaver.handover.error)) && <span className="form-error">{fillError || submitError || leaver.handover.error}</span>}
       {current < steps.length
         ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))} />
         : <>
-          {open.length > 0 && <div className="submit-panel"><div><span className="eyebrow">Not yet</span><h2>{open.length} {open.length === 1 ? "question still needs" : "questions still need"} an answer.</h2></div><button className="btn primary submit-btn" onClick={() => setStep(null)}>Go to {open.length === 1 ? "it" : "the next one"}<i>→</i></button></div>}
           {open.length === 0 && status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
           {open.length === 0 && status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
-          {open.length === 0 && !["reviewing", "complete"].includes(status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before anyone gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
             {steps.filter((g) => g.status === "answered").map((g) => <div className="saved-answer" key={g.id}><b>{g.question}</b><p>{g.answer}</p></div>)}
@@ -241,7 +248,7 @@ function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, firs
         ? <div className="q-saved">
             <div className="q-saved-head"><i>✓</i><b>{message ? "Saved" : "Answered"}</b>{message && <span>{message}</span>}</div>
             <p>{gap.answer}</p>
-            <div className="actions"><button className="btn primary" onClick={onNext}>{openLeft ? "Next open question" : "Review and submit"} →</button></div>
+            {openLeft && <div className="actions"><button className="btn primary" onClick={onNext}>Next open question →</button></div>}
           </div>
         : <>
             {tries.map((t, i) => <div className="q-tried" key={i}><span>Not saved yet</span><p>{t.answer}</p><small>Your {NTH[i] ?? "next"} answer</small></div>)}

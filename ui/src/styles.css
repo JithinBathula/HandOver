@@ -1007,3 +1007,12 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 .q-bar .checking { margin-right: 0; margin-left: auto; }
 .q-bar .checking + .btn.primary, .q-bar .form-error + .btn.primary { margin-left: 0; }
 .q-bar .form-error { margin-left: auto; }
+
+/* Submit, beside the question circles. While it is off, hovering says which questions are still open. */
+.submit-wrap { position: relative; margin-left: auto; }
+.stepper .submit-wrap .btn { height: auto; min-width: 0; padding: 9px 18px; border-radius: 8px; font-size: 14px; }
+.stepper .submit-wrap .btn.primary { color: var(--bg); border-color: var(--accent); }
+.stepper .submit-wrap .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.submit-wrap[data-tip]:hover::after, .submit-wrap[data-tip]:focus::after { content: attr(data-tip); position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; white-space: nowrap; padding: 7px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--text); font-size: 12px; font-weight: 500; box-shadow: 0 8px 24px -8px rgba(0,0,0,0.7); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.stepper .submit-wrap .btn.primary:hover { color: var(--bg); border-color: #f0c15f; background: #f0c15f; }
