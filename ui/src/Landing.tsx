@@ -54,7 +54,7 @@ export function Landing({ leaver, gaps, successorName, onChoose, onReplay }: Pro
             <span className="role-copy">
               <small>For {successorName}</small>
               <strong>I’m onboarding</strong>
-              <span>Explore the decisions, people, rules, and unfinished work you’re taking over.</span>
+              <span>Explore the decisions, people, rules, and unfinished work shared with you.</span>
             </span>
             <span className="role-foot">
               <span className={ready ? "ready" : "waiting"}>{ready ? "Handover released" : "Waiting for release"}</span>

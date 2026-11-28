@@ -198,7 +198,7 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
       {leaver.handover.status === "reviewing" && <span className="checking"><span className="spinner" /> Gemini is reviewing the handover…</span>}
       {!["reviewing", "complete"].includes(leaver.handover.status) && <button className="btn primary interview-start" disabled={busy} onClick={submitFinal}>{busy ? "Submitting…" : "Submit handover for final review"} <i>→</i></button>}
       {leaver.handover.status === "complete" && (leaver.handover.released_at
-        ? <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what Ben gets <i>→</i></button>
+        ? <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what each person gets <i>→</i></button>
         : <button className="btn primary interview-start" onClick={onReview}>Review and release <i>→</i></button>)}
     </section>
   );

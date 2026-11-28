@@ -47,3 +47,14 @@ export const STARTERS: string[] = [
 
 /** What Maya says when asked who the handover is for. */
 export const PLAN_EXAMPLE = "Ben Ong takes over the Summit, so he gets everything in the Summit 2027 folder and my calendar. Karl Mendoza, a finance temp helping Farah, only needs the budget and the task timeline.";
+
+/** Who Maya names when one person takes over everything. */
+export const SUCCESSOR_NAME = "Ben Ong";
+
+/** Starter questions for someone who was given only part of the handover, like Karl. The last one is outside his share. */
+export const STARTERS_PARTIAL: string[] = [
+  "What was shared with me?",
+  "What is the AV budget, and what is it waiting on?",
+  "What is due next on the task timeline?",
+  "Why did we pick Hotel Marina over Hotel Orchid?",
+];

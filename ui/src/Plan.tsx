@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { PLAN_EXAMPLE } from "./story";
+import { PLAN_EXAMPLE, SUCCESSOR_NAME } from "./story";
 import type { Leaver, SharingPlan } from "./types";
 
-/** The first thing the leaver does: say who gets what, check the table Gemini drafted, and accept it.
+/** The first thing the leaver does: say who the handover is for, check the table of files, and accept it.
  *  Nothing in their Drive is opened before they accept, and only the files in the table are opened after. */
 export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: SharingPlan; onChanged: () => Promise<void> }) {
-  const [text, setText] = useState(plan.instruction);
+  // Two ways to start: one person takes over everything, or the leaver says who gets what in their own words
+  const everythingPlan = plan.recipients.length === 1 && plan.instruction === `${plan.recipients[0].name} takes over everything.`;
+  const [way, setWay] = useState<"everything" | "own-words" | null>(plan.instruction ? (everythingPlan ? "everything" : "own-words") : null);
+  const [name, setName] = useState(everythingPlan ? plan.recipients[0].name : "");
+  const [text, setText] = useState(everythingPlan ? "" : plan.instruction);
   // The table as the leaver sees it: file id -> the people who get it. Starts as Gemini's draft; a click changes it.
   const [shares, setShares] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState<"drafting" | "accepting" | null>(null);
@@ -42,17 +46,33 @@ export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: Sharin
     <div className="plan">
       <div className="qcard">
         <div className="q-label">Step 1 · Before anything is read</div>
-        <div className="q">Who is this handover for, and what should each person get?</div>
-        <div className="q-why">Say it in your own words. Gemini turns it into a table using only the names of your files. You check the table before any file is opened.</div>
-        <div className="composer">
+        <div className="q">Who is this handover for?</div>
+        <div className="plan-ways" role="radiogroup" aria-label="How to hand over">
+          <button role="radio" aria-checked={way === "everything"} className={way === "everything" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("everything")}>
+            <b>One person takes over everything</b><small>Every file and your calendar go to them.</small>
+          </button>
+          <button role="radio" aria-checked={way === "own-words"} className={way === "own-words" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("own-words")}>
+            <b>Different people get different things</b><small>Say it in your own words. Gemini drafts the table.</small>
+          </button>
+        </div>
+        {way === "everything" && <div className="composer">
+          <input aria-label="Who takes over" placeholder="Who takes over? For example: Ben Ong" value={name} disabled={busy !== null} onChange={(e) => setName(e.target.value)} />
+          <div className="composer-bar">
+            <span className="memory-tag">Demo help</span>
+            <button className="btn" onClick={() => setName(SUCCESSOR_NAME)}>Use {SUCCESSOR_NAME.split(" ")[0]}</button>
+            <button className="btn primary" disabled={!name.trim() || busy !== null} onClick={() => run("drafting", () => api.draftEverything(leaver.id, name))}>{busy === "drafting" ? "Listing the files…" : "Show the files"}</button>
+          </div>
+        </div>}
+        {way === "own-words" && <div className="composer">
           <textarea aria-label="Who gets what" placeholder="For example: Ben takes over the Summit. Karl only needs the budget." value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} />
           <div className="composer-bar">
             <span className="memory-tag">Demo help</span>
             <button className="btn" onClick={() => setText(PLAN_EXAMPLE)}>Use {first}'s words</button>
             {busy === "drafting" && <span className="checking"><span className="spinner" /> Gemini is drafting the table…</span>}
-            <button className="btn primary" disabled={!text.trim() || busy !== null} onClick={() => run("drafting", () => api.draftPlan(leaver.id, text))}>{drafted ? "Draft again" : "Draft the plan"}</button>
+            <button className="btn primary" disabled={!text.trim() || busy !== null} onClick={() => run("drafting", () => api.draftPlan(leaver.id, text))}>{drafted && !everythingPlan ? "Draft again" : "Draft the plan"}</button>
           </div>
-        </div>
+        </div>}
+        <div className="q-why">Either way, you see the list of files first. Nothing is opened until you accept it.</div>
         {error && <span className="form-error">{error}</span>}
       </div>
 

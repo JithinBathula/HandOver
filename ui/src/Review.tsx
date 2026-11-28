@@ -49,7 +49,7 @@ export function Review({ leaver, knowledge, gaps, onChanged, onRelease, onOpenSu
           {error && <span className="form-error">{error}</span>}
         </div>
         {released
-          ? <button className="btn primary submit-btn" onClick={onOpenSuccessor}>See what {names.split(" ")[0]} gets<i>→</i></button>
+          ? <button className="btn primary submit-btn" onClick={onOpenSuccessor}>See what {previews.length > 1 ? "each person" : names} gets<i>→</i></button>
           : <button className="btn primary submit-btn" disabled={busy !== null} onClick={() => run("release", onRelease)}>{busy === "release" ? "Releasing…" : `Approve and release to ${names}`}<i>→</i></button>}
       </div>
 

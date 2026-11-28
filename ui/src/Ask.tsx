@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
-import { STARTERS } from "./story";
+import { STARTERS, STARTERS_PARTIAL } from "./story";
 import { COLORS, colorOf, labelOf } from "./theme";
 import type { AskAnswer, Gap, Knowledge, Leaver, Recipient } from "./types";
 
 export interface Message { role: "user" | "assistant"; text: string; answer?: AskAnswer; error?: boolean; streaming?: boolean }
 
 interface Props {
-  leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; gaps: Gap[]; documents: number;
+  leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; gaps: Gap[]; documents: number; partial: boolean;
   messages: Message[]; setMessages: (update: (m: Message[]) => Message[]) => void; onSelect: (id: string) => void;
 }
 
-export function Ask({ leaver, recipient, knowledge, gaps, documents, messages, setMessages, onSelect }: Props) {
+export function Ask({ leaver, recipient, knowledge, gaps, documents, partial, messages, setMessages, onSelect }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -53,7 +53,7 @@ export function Ask({ leaver, recipient, knowledge, gaps, documents, messages, s
             <h1>Hi {recipient.name.split(" ")[0]}. Ask anything about {first}'s work.</h1>
             <p>Answers come only from the <b>{documents} {documents === 1 ? "document" : "documents"}</b> {first} shared with you and the <b>{answered} answers</b> {first} gave about them. Every answer shows where it came from.</p>
             <div className="ask-starters">
-              {STARTERS.map((s) => <button key={s} onClick={() => send(s)}>{s}<span>→</span></button>)}
+              {(partial ? STARTERS_PARTIAL : STARTERS).map((s) => <button key={s} onClick={() => send(s)}>{s}<span>→</span></button>)}
             </div>
           </div>
         ) : (

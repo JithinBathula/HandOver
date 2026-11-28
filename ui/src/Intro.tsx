@@ -77,7 +77,7 @@ export function Intro({ onStart, onSkip }: Props) {
         {at === "Your turn" && <Scene
           eyebrow="Your turn"
           title={<>Now <em>you're</em> Maya.</>}
-          body={<>Answer her questions in your own words, by voice or text. Then switch to Ben and see what he gets.</>}
+          body={<>Answer her questions in your own words, by voice or text. Then switch to Ben and Karl and see what each one gets.</>}
           visual={<div className="intro-turn">
             <ol className="intro-flow">
               <li><span>01</span><b>Be Maya</b><small>decide who gets what, answer 4 questions, approve</small></li>

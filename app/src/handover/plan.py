@@ -86,6 +86,23 @@ def draft_plan(store: Store, instruction: str, gemini: Gemini | None = None) -> 
     return plan
 
 
+def draft_everything(store: Store, name: str) -> SharingPlan:
+    """The short way: one person takes over everything. Every file goes to them, with no Gemini involved.
+    The leaver still checks the table, and can untick a file, before anything is read."""
+    old = store.plan()
+    keys = {r.id: r.access_key for r in old.recipients}
+    recipient_id = Recipient.make_id(name)
+    recipient = Recipient(id=recipient_id, name=name.strip(), role="Takes over everything",
+                          access_key=keys.get(recipient_id) or secrets.token_urlsafe(16))
+    files = list_files(store)
+    for file in files:
+        file.recipient_ids = [recipient.id]
+    plan = SharingPlan(instruction=f"{recipient.name} takes over everything.", recipients=[recipient], files=files,
+                       built_for=old.built_for)
+    store.save_plan(plan)
+    return plan
+
+
 def accept_plan(store: Store, shares: dict[str, list[str]]) -> SharingPlan:
     """The leaver accepts the table, with any corrections: `shares` maps each file to the people who get it.
     A file given to nobody is dropped from the plan, so it will never be opened."""

@@ -25,7 +25,7 @@ export function WhosWho({ inline = false }: { inline?: boolean }) {
             <div><div className="eyebrow">The story so far</div><h2>Who's who</h2></div>
             <button ref={close} className="whos-who-close" onClick={() => setOpen(false)} aria-label="Close">×</button>
           </header>
-          <p className="whos-who-lead">Maya is leaving Kestrel. Ben takes over the company's yearly customer conference, the Summit. Everything below is fictional.</p>
+          <p className="whos-who-lead">Maya is leaving Kestrel. Ben takes over the company's yearly customer conference, the Summit. Karl only gets the budget and the timeline. Everything below is fictional.</p>
 
           <h3>People</h3>
           {PEOPLE.map((p) => <div className={`ww-person ${p.tone}`} key={p.name}>

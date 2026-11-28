@@ -48,7 +48,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const first = leaver.name.split(" ")[0];
   const docById = new Map(docs.map((d) => [d.id, d]));
 
-  // Demo help: the open questions that have a prepared answer, saved in one go so a visitor can skip to Ben's page
+  // Demo help: the open questions that have a prepared answer, saved in one go so a visitor can skip ahead
   const fillable = open.filter((g) => g.demo_answer);
   const fillAll = async () => {
     setFilling(true); setFillError(null);
@@ -132,7 +132,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
           {open.length > 0 && <div className="submit-panel"><div><span className="eyebrow">Not yet</span><h2>{open.length} {open.length === 1 ? "question still needs" : "questions still need"} an answer.</h2></div><button className="btn primary submit-btn" onClick={() => setStep(null)}>Go to {open.length === 1 ? "it" : "the next one"}<i>→</i></button></div>}
           {open.length === 0 && leaver.handover.status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
           {open.length === 0 && leaver.handover.status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
-          {open.length === 0 && !["reviewing", "complete"].includes(leaver.handover.status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before Ben gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
+          {open.length === 0 && !["reviewing", "complete"].includes(leaver.handover.status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before anyone gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
             {steps.filter((g) => g.status === "answered").map((g) => <div className="saved-answer" key={g.id}><b>{g.question}</b><p>{g.answer}</p></div>)}
@@ -194,7 +194,7 @@ function QuestionStep({ gap, index, total, openLeft, leaverId, docById, first, o
 
       {answered
         ? <div className="q-saved">
-            <div className="q-saved-head"><i>✓</i><b>{message ? "Saved for Ben" : "Answered"}</b>{message && <span>{message}</span>}</div>
+            <div className="q-saved-head"><i>✓</i><b>{message ? "Saved" : "Answered"}</b>{message && <span>{message}</span>}</div>
             <p>{gap.answer}</p>
             <div className="actions"><button className="btn primary" onClick={onNext}>{openLeft ? "Next open question" : "Review and submit"} →</button></div>
           </div>

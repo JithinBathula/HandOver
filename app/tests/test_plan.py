@@ -7,7 +7,7 @@ import pytest
 
 from handover import pipeline
 from handover.models import Document, Leaver, PlannedFile, Recipient, SharingPlan
-from handover.plan import accept_plan
+from handover.plan import accept_plan, draft_everything
 from handover.sources import google_drive
 from handover.store import Store
 
@@ -90,3 +90,15 @@ def test_a_file_taken_out_of_the_plan_is_forgotten(tmp_path: Path, monkeypatch):
     pipeline.sync(store, log=lambda _: None)
 
     assert {d.id for d in store.documents()} == {"budget"}
+
+
+def test_handing_over_everything_gives_every_file_to_one_person_without_gemini(tmp_path: Path, monkeypatch):
+    store = _store(tmp_path)
+    files = [PlannedFile(document_id=d, title=d, path=d, kind="doc") for d in ("budget", "venue", "diary")]
+    monkeypatch.setattr("handover.plan.list_files", lambda store: files)
+
+    plan = draft_everything(store, "Ben")
+    assert [r.name for r in plan.recipients] == ["Ben"]
+    assert plan.recipients[0].access_key == "ben-key"  # the same person keeps their key
+    assert all(f.recipient_ids == ["ben"] for f in plan.files) and len(plan.files) == 3
+    assert plan.accepted_at is None  # still a draft: nothing is read until the leaver accepts

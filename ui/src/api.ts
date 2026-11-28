@@ -57,6 +57,11 @@ export const api = {
     mutate<SharingPlan>(`/leavers/${id}/plan/draft`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ instruction }),
     }),
+  /** One person takes over everything: every file goes to them. Lists file names only. Nothing is read. */
+  draftEverything: (id: string, name: string) =>
+    mutate<SharingPlan>(`/leavers/${id}/plan/everything`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }),
+    }),
   /** The leaver accepts the table (file id -> recipient ids). Reading starts, for those files only. */
   acceptPlan: (id: string, shares: Record<string, string[]>) =>
     mutate<SharingPlan>(`/leavers/${id}/plan/accept`, {

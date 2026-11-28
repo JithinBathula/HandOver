@@ -900,6 +900,17 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 .view-as { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 .view-as select { font: inherit; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 
+/* The two ways to start a sharing plan */
+.plan-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.plan-ways button { text-align: left; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg); }
+.plan-ways button:hover { border-color: var(--muted); }
+.plan-ways button.on { border-color: var(--accent); background: rgba(233,180,76,0.08); }
+.plan-ways b { display: block; font-weight: 600; margin-bottom: 4px; }
+.plan-ways small { color: var(--muted); font-size: 13px; }
+.plan .composer { margin-bottom: 12px; }
+.plan .composer input { padding: 14px 16px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; }
+@media (max-width: 700px) { .plan-ways { grid-template-columns: 1fr; } }
+
 /* The sharing plan: files down the side, people across the top */
 .plan-table { width: 100%; border-collapse: collapse; margin: 6px 0 16px; }
 .plan-table th { text-align: center; font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--line-2); vertical-align: bottom; }

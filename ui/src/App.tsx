@@ -31,7 +31,7 @@ export default function App() {
   const [view, setView] = useState<View>(
     requested === "leaver" ? "leaver" : requested === "successor" || requested === "onboarder" ? "successor" : introSeen() ? "landing" : "intro",
   );
-  // Ben's page opens with its slides the first time in this browser, however it was reached
+  // The successor's page opens with its slides the first time in this browser, however it was reached
   const [benSeen, setBenSeen] = useState(benIntroSeen);
   const [leaver, setLeaver] = useState<Leaver | null>(null);
   const [knowledge, setKnowledge] = useState<Knowledge[]>([]);
@@ -55,9 +55,13 @@ export default function App() {
   useEffect(() => { load(); }, [load]);
   // A recipient's page shows only their share. The server refuses it until the leaver has released the handover.
   const released = leaver?.handover.released_at;
+  // Switching from one person to another keeps the current page up until the new share arrives, so the locked
+  // page never flashes in between.
   useEffect(() => {
-    setShare(null);
-    if (viewerId && released) api.share(LEAVER_ID, viewerId).then(setShare).catch(() => setShare(null));
+    if (!viewerId || !released) { setShare(null); return; }
+    let current = true;
+    api.share(LEAVER_ID, viewerId).then((s) => { if (current) setShare(s); }).catch(() => { if (current) setShare(null); });
+    return () => { current = false; };
   }, [viewerId, released]);
   useEffect(() => {
     if (leaver?.sync.state !== "running" && leaver?.handover.status !== "reviewing") return;
@@ -106,8 +110,8 @@ export default function App() {
   // A recipient's page opens only once Maya has released the handover and the server has returned their share
   const bens = view === "successor" || view === "ben-intro";
   const gated = bens && !share;
-  const successorName = recipients[0]?.name ?? "the successor";
-  // After Maya's handover, a few slides lead into Ben's page, opening the tab the visitor picks
+  const recipientNames = recipients.map((r) => r.name).join(" and ") || "the successor";
+  // After the handover, a few slides lead into the successor's page (the first person in the plan)
   const isSuccessor = viewerId === recipients[0]?.id;
   if (share && isSuccessor && (view === "ben-intro" || !benSeen) && bens) return <BenIntro leaver={leaver} knowledge={share.knowledge} gaps={share.answers} onOpen={(tab) => {
     const url = new URL(location.href); url.searchParams.set("tab", tab); history.replaceState(null, "", url);
@@ -115,7 +119,7 @@ export default function App() {
     setBenSeen(true);
     choose("successor");
   }} />;
-  if (view === "landing") return <><Landing leaver={leaver} gaps={gaps} successorName={successorName} onChoose={choose} onReplay={() => choose("intro")} /><WhosWho /></>;
+  if (view === "landing") return <><Landing leaver={leaver} gaps={gaps} successorName={recipientNames} onChoose={choose} onReplay={() => choose("intro")} /><WhosWho /></>;
   return (
     <div className="app">
       <WhosWho />
@@ -123,7 +127,7 @@ export default function App() {
         {bens
           ? gated
             ? <SuccessorGate leaver={leaver} gaps={gaps} onBack={() => choose("landing")} onSwitch={() => choose("leaver")} />
-            : <Successor key={share!.recipient.id} leaver={leaver} share={share!} recipients={recipients} onViewAs={viewAs} onBack={() => choose("landing")} />
+            : <Successor key={share!.recipient.id} leaver={leaver} share={share!} recipients={recipients} viewerId={viewerId ?? share!.recipient.id} onViewAs={viewAs} onBack={() => choose("landing")} />
           : <LeaverView leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onBack={() => choose("landing")} onRestart={restart} onRefresh={load} onSubmit={submit} onRelease={release} plan={plan} onOpenSuccessor={() => choose("ben-intro")} onAnswered={(g) => setGaps((all) => all.map((x) => (x.id === g.id ? g : x)))} />}
       </main>
     </div>

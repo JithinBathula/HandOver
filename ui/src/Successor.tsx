@@ -7,7 +7,7 @@ import { Shell } from "./Shell";
 import type { Doc, Gap, Knowledge, Leaver, Recipient, Share } from "./types";
 import { COLORS, LINK_LABELS, colorOf, labelOf } from "./theme";
 
-interface Props { leaver: Leaver; share: Share; recipients: Recipient[]; onViewAs: (recipientId: string) => void; onBack: () => void }
+interface Props { leaver: Leaver; share: Share; recipients: Recipient[]; viewerId: string; onViewAs: (recipientId: string) => void; onBack: () => void }
 
 type Tab = "home" | "ask" | "map" | "connect";
 const TABS: { id: Tab; label: string; icon: string; pill?: string }[] = [
@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string; icon: string; pill?: string }[] = [
   { id: "connect", label: "Use in your AI tools", icon: "↗", pill: "MCP" },
 ];
 
-export function Successor({ leaver, share, recipients, onViewAs, onBack }: Props) {
+export function Successor({ leaver, share, recipients, viewerId, onViewAs, onBack }: Props) {
   // Everything on this page comes from the share the server built for this person
   const { recipient, knowledge, documents: docs, answers: gaps } = share;
   const successor = recipient.name;
@@ -52,12 +52,12 @@ export function Successor({ leaver, share, recipients, onViewAs, onBack }: Props
         person={{ initial: successor[0], name: successor, role: recipient.role || "Receiving the handover" }}
         items={TABS} active={tab} onSelect={(id) => setTab(id as Tab)} onBack={onBack}
         foot={<><span className="status-dot" /> Shared by {first}<br /><small>{docs.length} of {share.files_total} files · released by {first}</small></>}
-        actions={<ViewAs recipients={recipients} current={recipient.id} onChange={onViewAs} />}
+        actions={<ViewAs recipients={recipients} current={viewerId} onChange={onViewAs} />}
         breadcrumb={`${successor.split(" ")[0]}'s workspace / ${tab === "home" ? "Overview" : label}`}
         title={tab === "home" ? `${first}'s work` : label}
       >
         {tab === "home" && <HomeDashboard leaver={leaver} recipient={recipient} knowledge={knowledge} docs={docs} gaps={gaps} />}
-        {tab === "ask" && <Ask leaver={leaver} recipient={recipient} knowledge={knowledge} gaps={gaps} documents={docs.length} messages={messages} setMessages={setMessages} onSelect={setSelected} />}
+        {tab === "ask" && <Ask leaver={leaver} recipient={recipient} knowledge={knowledge} gaps={gaps} documents={docs.length} partial={docs.length < share.files_total} messages={messages} setMessages={setMessages} onSelect={setSelected} />}
         {tab === "map" && (
           <div className="graph-wrap">
             <div className="map-tools">
@@ -147,7 +147,7 @@ function ViewAs({ recipients, current, onChange }: { recipients: Recipient[]; cu
   </label>;
 }
 
-/** Ben's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
+/** The recipient's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
 function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
   const [timelineMode, setTimelineMode] = useState<"past" | "upcoming">("past");
   const today = new Date();
