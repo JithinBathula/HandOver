@@ -14,7 +14,7 @@ Newest first. Each entry records what we decided, why, and the alternatives we c
 ---
 
 ### 2026-11-28: Two ways to start the sharing plan, and prepared answers for demo follow-ups
-- **Decision:** The plan step offers two choices: "One person takes over everything" (the leaver names them; every file goes to them, in plain code with no Gemini) or "Different people get different things" (the leaver's own words; Gemini drafts the table). Both end in the same table, which the leaver checks before anything is opened. In demo mode, each follow-up question from the final review gets the leaver's notes and a ready answer written by Gemini from the demo answer key.
+- **Decision:** The plan step offers two choices: "Extract everything" (all files and the calendar are read, as before; the leaver only names who it is for, in plain code with no Gemini) or "Choose who gets what" (the leaver's own words; Gemini drafts the table). Both end in the same table, which the leaver checks before anything is opened. In demo mode, each follow-up question from the final review gets the leaver's notes and a ready answer written by Gemini from the demo answer key.
 - **Why:** A leaver may not know how to describe what to hand over, so the simple case needs no description. A follow-up question with no prepared answer would stall a 10-minute demo.
 - **Alternatives considered:** sending "X gets everything" through Gemini (less code, but an AI call the simple case does not need).
 - **Revisit if:** the invented details in prepared follow-up answers (for example the Hotel Marina deposit) need to be fixed in the story.

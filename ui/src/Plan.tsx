@@ -6,7 +6,7 @@ import type { Leaver, SharingPlan } from "./types";
 /** The first thing the leaver does: say who the handover is for, check the table of files, and accept it.
  *  Nothing in their Drive is opened before they accept, and only the files in the table are opened after. */
 export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: SharingPlan; onChanged: () => Promise<void> }) {
-  // Two ways to start: one person takes over everything, or the leaver says who gets what in their own words
+  // Two ways to start: extract everything for one person, or the leaver says who gets what in their own words
   const everythingPlan = plan.recipients.length === 1 && plan.instruction === `${plan.recipients[0].name} takes over everything.`;
   const [way, setWay] = useState<"everything" | "own-words" | null>(plan.instruction ? (everythingPlan ? "everything" : "own-words") : null);
   const [name, setName] = useState(everythingPlan ? plan.recipients[0].name : "");
@@ -46,17 +46,17 @@ export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: Sharin
     <div className="plan">
       <div className="qcard">
         <div className="q-label">Step 1 · Before anything is read</div>
-        <div className="q">Who is this handover for?</div>
+        <div className="q">What should Handover read, and who is it for?</div>
         <div className="plan-ways" role="radiogroup" aria-label="How to hand over">
           <button role="radio" aria-checked={way === "everything"} className={way === "everything" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("everything")}>
-            <b>One person takes over everything</b><small>Every file and your calendar go to them.</small>
+            <b>Extract everything</b><small>Handover reads all your files and your calendar. You only name who it is for.</small>
           </button>
           <button role="radio" aria-checked={way === "own-words"} className={way === "own-words" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("own-words")}>
-            <b>Different people get different things</b><small>Say it in your own words. Gemini drafts the table.</small>
+            <b>Choose who gets what</b><small>Say it in your own words. Gemini drafts the table, and only those files are read.</small>
           </button>
         </div>
         {way === "everything" && <div className="composer">
-          <input aria-label="Who takes over" placeholder="Who takes over? For example: Ben Ong" value={name} disabled={busy !== null} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Who it is for" placeholder="Who is it for? For example: Ben Ong" value={name} disabled={busy !== null} onChange={(e) => setName(e.target.value)} />
           <div className="composer-bar">
             <span className="memory-tag">Demo help</span>
             <button className="btn" onClick={() => setName(SUCCESSOR_NAME)}>Use {SUCCESSOR_NAME.split(" ")[0]}</button>

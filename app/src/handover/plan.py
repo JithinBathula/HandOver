@@ -92,7 +92,7 @@ def draft_everything(store: Store, name: str) -> SharingPlan:
     old = store.plan()
     keys = {r.id: r.access_key for r in old.recipients}
     recipient_id = Recipient.make_id(name)
-    recipient = Recipient(id=recipient_id, name=name.strip(), role="Takes over everything",
+    recipient = Recipient(id=recipient_id, name=name.strip(), role="Gets everything",
                           access_key=keys.get(recipient_id) or secrets.token_urlsafe(16))
     files = list_files(store)
     for file in files:
