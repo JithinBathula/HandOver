@@ -43,6 +43,7 @@ export default function App() {
   const [plan, setPlan] = useState<SharingPlan | null>(null);
   const [viewer, setViewer] = useState<string | null>(new URLSearchParams(location.search).get("viewer"));
   const [share, setShare] = useState<Share | null>(null);
+  const [shareRefused, setShareRefused] = useState(false);  // the server said no, as opposed to not having answered yet
   const viewerId = recipients.some((r) => r.id === viewer) ? viewer! : recipients[0]?.id;
 
   const load = useCallback(async () => {
@@ -60,7 +61,8 @@ export default function App() {
   useEffect(() => {
     if (!viewerId || !released) { setShare(null); return; }
     let current = true;
-    api.share(LEAVER_ID, viewerId).then((s) => { if (current) setShare(s); }).catch(() => { if (current) setShare(null); });
+    setShareRefused(false);
+    api.share(LEAVER_ID, viewerId).then((s) => { if (current) setShare(s); }).catch(() => { if (current) { setShare(null); setShareRefused(true); } });
     return () => { current = false; };
   }, [viewerId, released]);
   useEffect(() => {
@@ -109,6 +111,8 @@ export default function App() {
   if (!leaver || !plan) return <div className="loading-page"><span>Hand<i>over</i></span></div>;
   // A recipient's page opens only once Maya has released the handover and the server has returned their share
   const bens = view === "successor" || view === "ben-intro";
+  // Released, but the share is still on its way: keep the loading page up, so the locked page never flashes first
+  if (bens && released && !share && !shareRefused) return <div className="loading-page"><span>Hand<i>over</i></span></div>;
   const gated = bens && !share;
   const recipientNames = recipients.map((r) => r.name).join(" and ") || "the successor";
   // After the handover, a few slides lead into the successor's page (the first person in the plan)

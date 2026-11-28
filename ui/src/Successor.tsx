@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
+import { STARTERS, STARTERS_PARTIAL } from "./story";
 import { Ask, type Message } from "./Ask";
 import { Connect } from "./Connect";
 import { Constellation } from "./Constellation";
@@ -26,6 +27,7 @@ export function Successor({ leaver, share, recipients, viewerId, onViewAs, onBac
   const [selected, setSelected] = useState<string | null>(params.get("node"));
   const [messages, setMessages] = useState<Message[]>([]);
   const [query, setQuery] = useState("");
+  const [asking, setAsking] = useState<string | null>(null);  // a question from the dashboard, on its way to the chat
   const [view, setView] = useState<"board" | "sky">(params.get("view") === "sky" ? "sky" : "board");
   const byId = useMemo(() => new Map(knowledge.map((k) => [k.id, k])), [knowledge]);
   const docById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs]);
@@ -54,10 +56,10 @@ export function Successor({ leaver, share, recipients, viewerId, onViewAs, onBac
         foot={<><span className="status-dot" /> Shared by {first}<br /><small>{docs.length} of {share.files_total} files · released by {first}</small></>}
         actions={<ViewAs recipients={recipients} current={viewerId} onChange={onViewAs} />}
         breadcrumb={`${successor.split(" ")[0]}'s workspace / ${tab === "home" ? "Overview" : label}`}
-        title={tab === "home" ? `${first}'s work` : label}
+        title={tab === "home" ? `Hi ${successor.split(" ")[0]}. Here is where ${first} left things.` : label}
       >
-        {tab === "home" && <HomeDashboard leaver={leaver} recipient={recipient} knowledge={knowledge} docs={docs} gaps={gaps} />}
-        {tab === "ask" && <Ask leaver={leaver} recipient={recipient} knowledge={knowledge} gaps={gaps} documents={docs.length} partial={docs.length < share.files_total} messages={messages} setMessages={setMessages} onSelect={setSelected} />}
+        {tab === "home" && <HomeDashboard leaver={leaver} knowledge={knowledge} docs={docs} gaps={gaps} filesTotal={share.files_total} onSelect={setSelected} onAsk={(q) => { setAsking(q); setTab("ask"); }} />}
+        {tab === "ask" && <Ask leaver={leaver} recipient={recipient} knowledge={knowledge} gaps={gaps} documents={docs.length} partial={docs.length < share.files_total} messages={messages} setMessages={setMessages} onSelect={setSelected} ask={asking} onAsked={() => setAsking(null)} />}
         {tab === "map" && (
           <div className="graph-wrap">
             <div className="map-tools">
@@ -147,58 +149,59 @@ function ViewAs({ recipients, current, onChange }: { recipients: Recipient[]; cu
   </label>;
 }
 
-/** The recipient's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
-function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
-  const [timelineMode, setTimelineMode] = useState<"past" | "upcoming">("past");
-  const today = new Date();
-  const daysLeft = Math.max(0, Math.ceil((new Date(`${leaver.last_day}T23:59:59`).getTime() - today.getTime()) / 86400000));
-  const since = new Date(today.getTime() - 30 * 86400000);
-  const pastTimeline = docs
-    .filter((doc) => doc.modified_at && new Date(doc.modified_at) >= since)
-    .sort((a, b) => new Date(b.modified_at ?? 0).getTime() - new Date(a.modified_at ?? 0).getTime());
-  const upcoming = knowledge.filter((item) => item.due && new Date(`${item.due}T23:59:59`) >= today)
-    .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? "")).slice(0, 4);
-  const timeline = timelineMode === "past" ? pastTimeline : upcoming.map((item) => ({ id: item.id, title: item.title, path: item.owner ?? "Upcoming work", kind: "due", modified_at: item.due, url: null, author: item.owner, extracted: true }));
-  const notes = knowledge.filter((item) => item.type === "unfinished" || item.working_notes).slice(0, 3);
-  const openGaps = gaps.filter((gap) => gap.status === "open").length;
-  const readiness = Math.round(((knowledge.length + docs.length) / Math.max(1, knowledge.length + docs.length + openGaps)) * 100);
-  const workstreams = Array.from(new Set(docs.map((doc) => doc.path.split("/")[0]))).slice(0, 4).map((project) => ({
-    project,
-    count: knowledge.filter((item) => item.sources.some((source) => docs.find((doc) => doc.id === source.document_id)?.path.startsWith(project))).length,
-  }));
-  const maxWorkstream = Math.max(1, ...workstreams.map((stream) => stream.count));
-  const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(value)) : "";
+/** The recipient's first-day brief: ask, what only the leaver knew, what to do first, who to work with.
+ *  Everything comes from this person's share, and each card opens the record behind it. */
+function HomeDashboard({ leaver, knowledge, docs, gaps, filesTotal, onSelect, onAsk }: {
+  leaver: Leaver; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[]; filesTotal: number;
+  onSelect: (id: string) => void; onAsk: (question: string) => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const first = leaver.name.split(" ")[0];
+  const byId = new Map(knowledge.map((k) => [k.id, k]));
+  const day = (value: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(value));
+  // What the leaver said in person, the reasons no document held, the most important first
+  const told = gaps.filter((g) => g.status === "answered" && g.answer)
+    .sort((a, b) => Number(!!b.demo_hint) - Number(!!a.demo_hint) || b.priority - a.priority).slice(0, 4);
+  const todo = knowledge.filter((k) => k.due).sort((a, b) => a.due!.localeCompare(b.due!)).slice(0, 5);
+  const people = knowledge.filter((k) => k.kind === "person" && k.working_notes).slice(0, 4);
+  const answers = gaps.filter((g) => g.status === "answered").length;
+  const ask = (q: string) => { if (q.trim()) onAsk(q.trim()); };
 
-  return <div className="home-dashboard">
-    <div className="home-metrics">
-      <div className="home-metric accent"><small>Days until Maya leaves</small><strong>{daysLeft}</strong><span>Maya's last day · {formatDate(leaver.last_day)}</span></div>
-      <div className="home-metric"><small>Documents from Maya</small><strong>{docs.length}</strong><span>Shared with you</span></div>
-      <div className="home-metric"><small>Maya's knowledge</small><strong>{knowledge.length}</strong><span>Decisions, rules & work</span></div>
-      <div className="home-metric readiness-metric"><small>Ready to pick up</small><strong>{readiness}%</strong><span>{openGaps ? `${openGaps} gaps to clarify` : "No open questions"}</span><i style={{ width: `${readiness}%` }} /></div>
-    </div>
-    <section className="home-infographics" aria-label="Handover overview">
-      <div className="infographic-card readiness-visual">
-        <div className="infographic-copy"><span className="eyebrow">Readiness signal</span><h3>Ready to pick up</h3><p>{openGaps ? `${openGaps} ${openGaps === 1 ? "area needs" : "areas need"} attention.` : "The context is in good shape."}</p></div>
-        <div className="readiness-ring" style={{ "--readiness": `${readiness * 3.6}deg` } as CSSProperties}><strong>{readiness}%</strong><span>covered</span></div>
+  return <div className="home-dashboard brief">
+    <form className="brief-ask" onSubmit={(e) => { e.preventDefault(); ask(draft); }}>
+      <input aria-label={`Ask about ${first}'s work`} placeholder={`Ask anything about ${first}'s work…`} value={draft} onChange={(e) => setDraft(e.target.value)} />
+      <button className="btn primary" disabled={!draft.trim()}>Ask →</button>
+      <div className="brief-starters">
+        {(docs.length < filesTotal ? STARTERS_PARTIAL : STARTERS).slice(0, 3).map((q) => <button type="button" key={q} onClick={() => ask(q)}>{q}</button>)}
       </div>
-      <div className="infographic-card stream-visual">
-        <div className="infographic-head"><div><span className="eyebrow">Maya's focus</span><h3>Workstream weight</h3></div><span className="infographic-total">{knowledge.length} items</span></div>
-        <div className="stream-bars">{workstreams.length ? workstreams.map((stream, index) => <div className="stream-bar-row" key={stream.project}><span title={stream.project}>{stream.project}</span><div><i className={`bar-${index % 4}`} style={{ width: `${Math.max(12, (stream.count / maxWorkstream) * 100)}%` }} /></div><b>{stream.count}</b></div>) : <div className="home-empty">No workstream data yet.</div>}</div>
-      </div>
-    </section>
-    <div className="home-grid">
-      <section className="home-card timeline-card"><div className="home-card-head"><div><span className="eyebrow">Maya's activity</span><h3>{timelineMode === "past" ? "What Maya has been doing" : `What ${recipient.name.split(" ")[0]} needs to pick up`}</h3></div><div className="timeline-toggle"><button className={timelineMode === "past" ? "on" : ""} onClick={() => setTimelineMode("past")}>Past month</button><button className={timelineMode === "upcoming" ? "on" : ""} onClick={() => setTimelineMode("upcoming")}>Upcoming</button></div></div>
-        {timeline.length ? <div className="timeline">{timeline.map((doc) => <div className="timeline-item" key={doc.id}><span className="timeline-dot" /><div><small>{formatDate(doc.modified_at)} · {doc.kind}</small><b>{doc.title}</b><p>{doc.path}</p></div></div>)}</div> : <div className="home-empty">No dated activity found.</div>}
+    </form>
+    <p className="brief-facts">
+      <span><b>{docs.length} of {filesTotal}</b> files shared with you</span><span><b>{knowledge.length}</b> items of knowledge</span>
+      <span><b>{answers}</b> {answers === 1 ? "answer" : "answers"} from {first}</span><span>{first}'s last day <b>{day(leaver.last_day)}</b></span>
+    </p>
+
+    <div className="brief-grid">
+      <section className="home-card">
+        <div className="home-card-head"><div><span className="eyebrow">Written nowhere else</span><h3>What only {first} knew</h3></div></div>
+        {told.length ? <div className="brief-told">{told.map((g) => <button key={g.id} onClick={() => onSelect(g.id)}>
+          <b>{byId.get(g.knowledge_ids[0])?.title ?? g.question}</b><p>{g.answer}</p><small>{first}, in person →</small>
+        </button>)}</div> : <div className="home-empty">{first} gave no answers about the files shared with you.</div>}
       </section>
-      <div className="home-side-stack">
-        <section className="home-card"><div className="home-card-head"><div><span className="eyebrow">Next up</span><h3>Upcoming work</h3></div><span className="home-arrow">↗</span></div>
-          {upcoming.length ? <div className="upcoming-list">{upcoming.map((item) => <div className="upcoming-item" key={item.id}><span className="calendar-badge">{item.due?.slice(8, 10)}</span><div><b>{item.title}</b><small>{formatDate(item.due)}{item.owner ? ` · ${item.owner}` : ""}</small></div></div>)}</div> : <div className="home-empty">No dated upcoming work found.</div>}
-        </section>
-        <section className="home-card"><div className="home-card-head"><div><span className="eyebrow">Left for you</span><h3>Notes Maya left</h3></div><span className="home-arrow">✦</span></div>
-          {notes.length ? <div className="notes-list">{notes.map((item) => <div className="note-item" key={item.id}><span className="note-mark" /><div><b>{item.title}</b><p>{item.working_notes || item.details}</p></div></div>)}</div> : <div className="home-empty">Maya did not leave any open notes.</div>}
-        </section>
-      </div>
+      <section className="home-card">
+        <div className="home-card-head"><div><span className="eyebrow">By date</span><h3>Do first</h3></div></div>
+        {todo.length ? <div className="brief-todo">{todo.map((k) => <button key={k.id} onClick={() => onSelect(k.id)}>
+          <span className="brief-date">{day(k.due!)}</span>
+          <div><b>{k.title}</b><small>{k.owner ?? "Nobody named"}{k.due! > leaver.last_day ? ` · after ${first} leaves` : ""}</small></div>
+        </button>)}</div> : <div className="home-empty">Nothing with a date in what was shared with you.</div>}
+      </section>
     </div>
+
+    {people.length > 0 && <section className="home-card brief-people-card">
+      <div className="home-card-head"><div><span className="eyebrow">How to work with them</span><h3>People you'll work with</h3></div></div>
+      <div className="brief-people">{people.map((k) => <button key={k.id} onClick={() => onSelect(k.id)}>
+        <span className="succ-avatar">{k.title[0]}</span><div><b>{k.title}</b><p>{k.working_notes}</p></div>
+      </button>)}</div>
+    </section>}
   </div>;
 }
 

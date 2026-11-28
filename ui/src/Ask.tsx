@@ -9,9 +9,10 @@ export interface Message { role: "user" | "assistant"; text: string; answer?: As
 interface Props {
   leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; gaps: Gap[]; documents: number; partial: boolean;
   messages: Message[]; setMessages: (update: (m: Message[]) => Message[]) => void; onSelect: (id: string) => void;
+  ask?: string | null; onAsked?: () => void;  // a question typed on the dashboard, to send as soon as the chat opens
 }
 
-export function Ask({ leaver, recipient, knowledge, gaps, documents, partial, messages, setMessages, onSelect }: Props) {
+export function Ask({ leaver, recipient, knowledge, gaps, documents, partial, messages, setMessages, onSelect, ask, onAsked }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -41,6 +42,15 @@ export function Ask({ leaver, recipient, knowledge, gaps, documents, partial, me
       input.current?.focus();
     }
   };
+
+  // Send the dashboard's question once (the ref keeps a repeated effect run from sending it twice)
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ask || sent.current === ask) return;
+    sent.current = ask;
+    send(ask);
+    onAsked?.();
+  });
 
   const last = messages[messages.length - 1];
 
