@@ -37,11 +37,11 @@ export function Review({ leaver, plan, knowledge, gaps, onChanged, onRelease, on
   const setHidden = (id: string, hidden: boolean) => run(id, () => api.setHidden(leaver.id, id, hidden));
 
   return (
-    <div className="plan release">
-      <p className="release-lede">{released
+    <>
+      <p className="q-lede">{released
         ? `${names} can open exactly what is below, and nothing else.`
         : `Your answers passed Gemini's final check. This is exactly what each person will be able to open.`}</p>
-
+      <div className="release-middle"><div className="plan release">
       <div className="release-people">
         {previews.map((p) => {
           const files = plan.files.filter((f) => f.recipient_ids.includes(p.recipient.id));
@@ -82,7 +82,8 @@ export function Review({ leaver, plan, knowledge, gaps, onChanged, onRelease, on
             : <button className="btn primary" disabled={busy !== null} onClick={() => run("release", onRelease)}>{busy === "release" ? "Releasing…" : "Approve and release"} →</button>}
         </div>
       </div>
-    </div>
+      </div></div>
+    </>
   );
 }
 
