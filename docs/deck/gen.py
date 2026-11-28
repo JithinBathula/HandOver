@@ -76,87 +76,100 @@ def process_flow():
     W, H = 1800, 800
     s = SVG(W, H)
     LX, LW, LABEL = 40, 1720, 110
-    lanes = [("LEAVER", "departing employee", 40, 190, "#FFFFFF"), ("HANDOVER", "Gemini agents", 230, 360, "#F6F9FE"), ("SUCCESSOR", "person taking over", 590, 155, "#FFFFFF")]
+    lanes = [("LEAVER", "departing employee", 40, 190, "#FFFFFF"), ("HANDOVER", "Gemini agents", 230, 360, "#F6F9FE"), ("SUCCESSOR", "each recipient", 590, 155, "#FFFFFF")]
     for name, sub, y, h, fill in lanes:
         s.rect(LX, y, LW, h, rx=0, fill=fill, stroke=LINE, sw=1.2)
         s.rect(LX, y, LABEL, h, rx=0, fill="#F8F9FA", stroke=LINE, sw=1.2)
         s.text(LX + LABEL / 2, y + h / 2 - 2, name, 11, 700, INK, "middle", ls=1.4)
         s.text(LX + LABEL / 2, y + h / 2 + 14, sub, 10, 400, MUTED, "middle")
 
-    C = [250 + i * 200 for i in range(8)]       # column centres
+    C = [222 + i * 146 for i in range(11)]      # column centres
     YL, Y1, Y2, YS = 135, 320, 500, 667         # row centres
-    RW, RH = 160, 64                             # process
-    DW, DH = 150, 84                             # decision
+    RW, RH = 124, 64                             # process
+    DW, DH = 124, 84                             # decision
 
     def term(cx, cy, label, fill="#fff"):
-        w = max(140, int(len(label) * 7.6 + 36))
+        w = max(120, int(len(label) * 7.6 + 24))
         s.rect(cx - w / 2, cy - 22, w, 44, rx=22, fill=fill, stroke=INK, sw=1.6)
         s.text(cx, cy + 5, label, 13, 600, INK, "middle")
-    def proc(cx, cy, lines, gem=False, accent=None):
-        s.rect(cx - RW / 2, cy - RH / 2, RW, RH, rx=4, fill="#fff", stroke=accent or INK, sw=1.6)
-        s.clines(cx, cy, lines, 12.5, 16, 500)
-        if gem: s.sparkle(cx + RW / 2 - 13, cy - RH / 2 + 13, 9)
+        return w
+    def proc(cx, cy, lines, gem=False, fill="#fff", stroke=INK):
+        s.rect(cx - RW / 2, cy - RH / 2, RW, RH, rx=4, fill=fill, stroke=stroke, sw=1.6)
+        s.clines(cx, cy, lines, 11.5, 15, 500)
+        if gem: s.sparkle(cx + RW / 2 - 11, cy - RH / 2 + 11, 7)
     def dec(cx, cy, lines, gem=False):
         s.raw(f'<path d="M{cx},{cy-DH/2} L{cx+DW/2},{cy} L{cx},{cy+DH/2} L{cx-DW/2},{cy} z" fill="{YELLOW_L}" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>')
-        s.clines(cx, cy, lines, 12, 15, 600)
+        s.clines(cx, cy, lines, 11.5, 15, 600)
         if gem: s.sparkle(cx, cy - DH / 2 + 1, 8)
     def cyl(cx, cy, label, sub):
-        w, h, ry = 150, 70, 10
+        w, h, ry = 124, 70, 10
         x, y = cx - w / 2, cy - h / 2
         s.raw(f'<path d="M{x},{y+ry} v{h-2*ry} a{w/2},{ry} 0 0 0 {w},0 v-{h-2*ry}" fill="{GREEN_L}" stroke="{GREEN}" stroke-width="1.6"/>')
         s.raw(f'<ellipse cx="{cx}" cy="{y+ry}" rx="{w/2}" ry="{ry}" fill="{GREEN_L}" stroke="{GREEN}" stroke-width="1.6"/>')
-        s.text(cx, cy + 8, label, 12.5, 600, INK, "middle")
+        s.text(cx, cy + 8, label, 12, 600, INK, "middle")
         s.text(cx, cy + 24, sub, 10.5, 400, MUTED, "middle")
 
-    # nodes
-    term(C[0], YL, "Employee resigns")
-    proc(C[1], YL, ["Connect Drive", "& Calendar"])
-    proc(C[1], Y1, ["Extract knowledge", "from each document"], gem=True)
-    proc(C[2], Y1, ["Merge & link", "records"], gem=True)
-    proc(C[3], Y1, ["Raise a question for", "every missing reason"], gem=True)
-    dec(C[4], Y1, ["Open", "questions?"])
-    proc(C[5], YL, ["Answer, by voice", "or text (Ari)"], gem=True)
-    dec(C[5], Y1, ["Enough to", "act on?"], gem=True)
-    proc(C[6], Y1, ["Final review of", "all answers"], gem=True)
-    dec(C[7], Y1, ["All reasons", "captured?"], gem=True)
-    cyl(C[7], Y2, "Knowledge base", "Firestore")
-    proc(C[6], Y2, ["Answer from the", "knowledge base,", "citing records"], gem=True)
-    term(C[4], YS, "Successor starts")
-    proc(C[5], YS, ["Ask, browse the map", "or use an AI tool"])
-    term(C[7] - 20, YS, "Action backed by rationale", GREEN_L)
+    # nodes: the leaver decides first, Gemini works on the accepted files, the leaver releases, each person gets their share
+    start_w = term(C[0], YL, "Leaver resigns")
+    proc(C[1], YL, ["Say who", "gets what"])
+    proc(C[1], Y1, ["Draft the plan", "from file names"], gem=True)
+    proc(C[2], YL, ["Accept the", "list of files"])
+    proc(C[3], Y1, ["Extract knowledge,", "flag personal items"], gem=True)
+    proc(C[4], Y1, ["Merge & link", "records"], gem=True)
+    proc(C[5], Y1, ["Ask about every", "missing reason"], gem=True)
+    dec(C[6], Y1, ["Open", "questions?"])
+    proc(C[7], YL, ["Answer, by voice", "or text (Ari)"], gem=True)
+    dec(C[7], Y1, ["Enough to", "act on?"], gem=True)
+    proc(C[8], Y1, ["Final review of", "all answers"], gem=True)
+    dec(C[9], Y1, ["All reasons", "captured?"], gem=True)
+    proc(C[10], YL, ["Review", "and release"], fill=GREEN_L, stroke=GREEN)
+    cyl(C[10], Y2, "Knowledge base", "Firestore")
+    proc(C[9], Y2, ["Access check"], fill=BLUE_L, stroke=BLUE)
+    proc(C[8], Y2, ["Answer from their", "share, with sources"], gem=True)
+    succ_x = C[6] - 30
+    succ_w = term(succ_x, YS, "Successor starts")
+    proc(C[7], YS, ["Ask, browse the map", "or use an AI tool"])
+    end_x = C[9] + 40
+    end_w = term(end_x, YS, "Action backed by rationale", GREEN_L)
 
     # edges
     A = lambda d, **k: s.path(d, **k)
-    A(f"M{C[0]+70},{YL} H{C[1]-RW/2-1}")
-    A(f"M{C[1]},{YL+22} V{Y1-RH/2-1}")
-    A(f"M{C[1]+RW/2},{Y1} H{C[2]-RW/2-1}")
-    A(f"M{C[2]+RW/2},{Y1} H{C[3]-RW/2-1}")
-    A(f"M{C[3]+RW/2},{Y1} H{C[4]-DW/2-1}")
+    A(f"M{C[0]+start_w/2},{YL} H{C[1]-RW/2-1}")
+    A(f"M{C[1]},{YL+RH/2} V{Y1-RH/2-1}")
+    # the drafted plan goes up to the leaver, who accepts it; only then are files read
+    A(f"M{C[1]+RW/2},{Y1} H{C[2]} V{YL+RH/2+1}")
+    A(f"M{C[2]+RW/2},{YL} H{C[3]} V{Y1-RH/2-1}")
+    A(f"M{C[3]+RW/2},{Y1} H{C[4]-RW/2-1}")
+    A(f"M{C[4]+RW/2},{Y1} H{C[5]-RW/2-1}")
+    A(f"M{C[5]+RW/2},{Y1} H{C[6]-DW/2-1}")
     # D1 yes -> answer
-    A(f"M{C[4]},{Y1-DH/2} V{YL} H{C[5]-RW/2-1}"); s.label(C[4] + 20, Y1 - DH / 2 - 14, "Yes", 11, INK, "middle")
+    A(f"M{C[6]},{Y1-DH/2} V{YL} H{C[7]-RW/2-1}"); s.label(C[6] + 20, Y1 - DH / 2 - 14, "Yes", 11, INK, "middle")
     # answer -> D2
-    A(f"M{C[5]},{YL+RH/2} V{Y1-DH/2-1}")
+    A(f"M{C[7]},{YL+RH/2} V{Y1-DH/2-1}")
     # D2 yes -> D1 (saved)
-    A(f"M{C[5]-DW/2},{Y1} H{C[4]+DW/2+1}"); s.label((C[4] + C[5]) / 2, Y1 - 10, "Yes", 11, INK)
+    A(f"M{C[7]-DW/2},{Y1} H{C[6]+DW/2+1}"); s.label((C[6] + C[7]) / 2, Y1 - 10, "Yes", 11, INK)
     # D2 no -> answer (sharper follow-up)
-    xr = C[5] + DW / 2 + 30
-    A(f"M{C[5]+DW/2},{Y1} H{xr} V{YL} H{C[5]+RW/2+1}"); s.label(xr + 6, Y1 - 44, "No", 11, INK, "start")
-    s.label((xr + C[7]) / 2, YL - 10, "ask again", 10.5, MUTED, "middle", 500)
+    xr = C[7] + DW / 2 + 10
+    A(f"M{C[7]+DW/2},{Y1} H{xr} V{YL} H{C[7]+RW/2+1}"); s.label(xr + 6, Y1 - 44, "No", 11, INK, "start")
+    s.label((xr + C[9]) / 2, YL - 10, "ask again", 10.5, MUTED, "middle", 500)
     # D1 no -> final review (enters from below)
     ym = (Y1 + Y2) / 2 - 10
-    A(f"M{C[4]},{Y1+DH/2} V{ym} H{C[6]} V{Y1+RH/2+1}"); s.label(C[4] + 14, Y1 + DH / 2 + 18, "No", 11, INK, "start")
+    A(f"M{C[6]},{Y1+DH/2} V{ym} H{C[8]} V{Y1+RH/2+1}"); s.label(C[6] + 14, Y1 + DH / 2 + 18, "No", 11, INK, "start")
     # final review -> D3
-    A(f"M{C[6]+RW/2},{Y1} H{C[7]-DW/2-1}")
+    A(f"M{C[8]+RW/2},{Y1} H{C[9]-DW/2-1}")
     # D3 no -> answer (joins the follow-up line)
-    A(f"M{C[7]},{Y1-DH/2} V{YL} H{xr+1}", end=False); s.label(C[7] + 14, Y1 - DH / 2 - 14, "No", 11, INK, "start")
-    # D3 yes -> knowledge base
-    A(f"M{C[7]},{Y1+DH/2} V{Y2-35-1}", stroke=GREEN, marker="g"); s.label(C[7] + 14, Y1 + DH / 2 + 18, "Yes · signed off", 11, GREEN, "start")
-    # kb -> answer with sources
-    A(f"M{C[7]-75},{Y2} H{C[6]+RW/2+1}", stroke=GREEN, marker="g")
+    A(f"M{C[9]},{Y1-DH/2} V{YL} H{xr+1}", end=False); s.label(C[9] + 14, Y1 - DH / 2 - 14, "No", 11, INK, "start")
+    # D3 yes -> the leaver reviews and releases
+    A(f"M{C[9]+DW/2},{Y1} H{C[10]-28} V{YL+RH/2+1}"); s.label(C[9] + DW / 2 + 6, Y1 - 10, "Yes", 11, INK, "start")
+    # released -> knowledge base
+    A(f"M{C[10]+28},{YL+RH/2} V{Y2-35-1}", stroke=GREEN, marker="g"); s.label(C[10] + 14, Y1 + 62, "released", 11, GREEN, "end")
+    # knowledge base -> access check -> answer
+    A(f"M{C[10]-62},{Y2} H{C[9]+RW/2+1}", stroke=GREEN, marker="g")
+    A(f"M{C[9]-RW/2},{Y2} H{C[8]+RW/2+1}", stroke=BLUE, marker="b")
     # successor
-    A(f"M{C[4]+70},{YS} H{C[5]-RW/2-1}")
-    A(f"M{C[5]+RW/2},{YS} H{C[6]-40} V{Y2+RH/2+1}")
-    A(f"M{C[6]+40},{Y2+RH/2} V{YS} H{C[7]-20-116}")
+    A(f"M{succ_x+succ_w/2},{YS} H{C[7]-RW/2-1}")
+    A(f"M{C[7]+RW/2},{YS} H{C[8]-28} V{Y2+RH/2+1}")
+    A(f"M{C[8]+28},{Y2+RH/2} V{YS} H{end_x-end_w/2-1}")
 
     # legend
     ly = 772
@@ -165,7 +178,9 @@ def process_flow():
     s.raw(f'<path d="M{330},{ly-12} L{352},{ly} L{330},{ly+12} L{308},{ly} z" fill="{YELLOW_L}" stroke="{INK}" stroke-width="1.4"/>'); s.text(362, ly + 4, "Decision", 11.5, 400, MUTED)
     s.raw(f'<ellipse cx="{462}" cy="{ly-6}" rx="14" ry="4" fill="{GREEN_L}" stroke="{GREEN}" stroke-width="1.4"/><path d="M448,{ly-6} v12 a14,4 0 0 0 28,0 v-12" fill="{GREEN_L}" stroke="{GREEN}" stroke-width="1.4"/>'); s.text(486, ly + 4, "Data store", 11.5, 400, MUTED)
     s.sparkle(582, ly, 9); s.text(598, ly + 4, "Gemini does this step", 11.5, 400, MUTED)
-    return s.render("Handover: process flow", {"a": MUTED, "g": GREEN})
+    s.rect(760, ly - 11, 36, 22, rx=3, fill=BLUE_L, stroke=BLUE, sw=1.4); s.text(804, ly + 4, "Enforced in code", 11.5, 400, MUTED)
+    s.rect(940, ly - 11, 36, 22, rx=3, fill=GREEN_L, stroke=GREEN, sw=1.4); s.text(984, ly + 4, "The leaver's approval", 11.5, 400, MUTED)
+    return s.render("Handover: process flow", {"a": MUTED, "g": GREEN, "b": BLUE})
 
 # ================================================================ 2. ARCHITECTURE (Google Cloud architecture-diagram style)
 def architecture():
