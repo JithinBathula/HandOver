@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { Doc, Gap, Knowledge, Leaver, SharingPlan } from "./types";
 import { Plan } from "./Plan";
 import { Review } from "./Review";
-import { Memory } from "./Memory";
 import { Shell } from "./Shell";
 import { VideoInterview } from "./VideoInterview";
 
@@ -103,7 +102,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     return (
       <Shell
         person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
-        items={[{ id: "plan", label: "Who gets what", icon: "⚑" }]} active="plan" onSelect={() => {}} onBack={onBack}
+        items={[{ id: "plan", label: "Who gets what" }, { id: "questions", label: "Questions", disabled: true }, { id: "release", label: "Release", disabled: true }]} active="plan" onSelect={() => {}} onBack={onBack}
         foot={stage === "reading"
           ? <><span className="status-dot" /> Reading {read} of {files}<br /><small>Only the files you accepted</small></>
           : <><span className="status-dot" /> Nothing read yet<br /><small>You decide what is opened</small></>}
@@ -115,23 +114,49 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     );
   }
 
-  const modes = [
-    { id: "written", label: "Written questions", icon: "✎" },
-    { id: "interview", label: "Offboarding interview", icon: "◉", pill: "New" },
-  ];
-  const greeting = open.length
-    ? `Hi ${first}, please answer ${open.length === steps.length ? `these ${open.length} questions` : `the ${open.length} open ${open.length === 1 ? "question" : "questions"}`}.`
+  // The final check may add follow-up questions. While any is open, the page is about those only.
+  const status = leaver.handover.status;
+  const followUps = steps.filter((g) => g.id.startsWith("g-review-") && leaver.handover.remaining_gap_ids.includes(g.id));
+  const following = status === "needs_answers" && followUps.some((g) => g.status === "open");
+  const shown = following ? followUps : steps;  // the circles above the question
+  const answeredBefore = steps.filter((g) => g.status === "answered" && !followUps.includes(g)).length;
+  const atRelease = mode === "written" && status === "complete" && open.length === 0 && current === steps.length;
+  const names = plan.recipients.map((r) => r.name.split(" ")[0]).join(" and ") || "your successor";
+  const count = (n: number, word: string) => `${["No", "One", "Two", "Three", "Four", "Five"][n] ?? n} ${word}${n === 1 ? "" : "s"}`;
+
+  const title = mode === "interview" ? "Offboarding interview"
+    : following ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.`
+    : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
+    : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
     : `Thanks, ${first}. That's everything.`;
+  const goTo = (id: string) => {
+    setMode("written");
+    setStep(id === "release" ? steps.length : firstOpen === -1 ? 0 : firstOpen);
+  };
+  const label = (g: Gap, i: number) => following && followUps.includes(g)
+    ? `Follow-up ${followUps.indexOf(g) + 1} of ${followUps.length}` : `Question ${i + 1} of ${steps.length}`;
+  const demoHelp = fillable.length > 0 && <button className="btn" disabled={filling} onClick={fillAll}>{filling ? "Saving answers…" : fillable.length === 1 ? "Fill in the last answer" : "Fill in all answers"}</button>;
 
   return (
     <Shell
       person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
-      items={modes} active={mode} onSelect={(id) => setMode(id as Mode)} onBack={onBack}
+      items={[
+        { id: "plan", label: "Who gets what", done: true, disabled: true },
+        { id: "questions", label: "Questions", count: open.length },
+        { id: "release", label: "Release", disabled: status !== "complete" },
+      ]}
+      active={atRelease ? "release" : "questions"} onSelect={goTo} onBack={onBack}
       foot={<><span className="status-dot" /> Synced from Drive<br /><small>{leaver.documents} documents read</small></>}
-      breadcrumb={`${first}'s workspace / ${mode === "written" ? "Written questions" : "Offboarding interview"}`}
-      title={mode === "written" ? greeting : "Offboarding interview"}
-      sub={mode === "written" ? `Your handover · ${steps.length - open.length} of ${steps.length} answered` : "Talk it through with Ari"}
-      actions={<button className="restart-link" onClick={() => setRestartOpen((open) => !open)}>Restart handover</button>}
+      breadcrumb={`${first}'s workspace / ${atRelease ? "Release" : "Questions"}`}
+      title={title}
+      sub={mode === "interview" ? "Talk it through with Ari" : undefined}
+      actions={<>
+        <button className="restart-link" onClick={() => setRestartOpen((open) => !open)}>Restart handover</button>
+        <div className="mode-toggle" role="tablist" aria-label="How to answer">
+          <button role="tab" aria-selected={mode === "written"} className={mode === "written" ? "on" : ""} onClick={() => setMode("written")}>Write</button>
+          <button role="tab" aria-selected={mode === "interview"} className={mode === "interview" ? "on" : ""} onClick={() => setMode("interview")}>Talk with Ari</button>
+        </div>
+      </>}
     >
     <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""}`}>
       {restartOpen && <div className="restart-panel">
@@ -141,23 +166,20 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         <div className="restart-actions"><button className="btn" onClick={() => { setRestartOpen(false); setRestartText(""); }}>Cancel</button><button className="btn danger" disabled={restartText.trim().toLowerCase() !== "restart" || restarting} onClick={restart}>{restarting ? "Restarting…" : "Restart"}</button></div>
       </div>}
       {mode === "interview" ? <VideoInterview leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onRefresh={onRefresh} onSubmit={onSubmit} onOpenSuccessor={onOpenSuccessor} onReview={() => { setMode("written"); setStep(steps.length); }} /> : <>
-      {leaver.handover.status === "needs_answers" && open.length > 0 && <div className="review-note"><b>The final check added {open.length} follow-up {open.length === 1 ? "question" : "questions"}.</b><span>Answer {open.length === 1 ? "it" : "them"}, then submit again.</span></div>}
-      <div className="stepper" role="tablist" aria-label="Questions">
-        {steps.map((g, i) => <button key={g.id} role="tab" aria-selected={i === current} aria-label={`Question ${i + 1}`} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : i + 1}</button>)}
-        {fillable.length > 0 && <span className="fill-all">
-          <span className="memory-tag">Demo help</span>
-          <button className="fill-all-btn" disabled={filling} onClick={fillAll}>{filling ? "Saving answers…" : `Fill in ${fillable.length === 1 ? "the last answer" : `all ${fillable.length} answers`}`}<i>→</i></button>
-          {fillError && <span className="form-error">{fillError}</span>}
-        </span>}
-      </div>
+      {following && <p className="q-lede">Gemini read your {answeredBefore} answers together. {count(open.length, "thing")} would still leave {names} guessing.</p>}
+      {!atRelease && <div className="stepper" role="tablist" aria-label="Questions">
+        {following && <><button className="answered-pill" onClick={() => setStep(steps.length)}>✓ {answeredBefore} answered</button><span className="stepper-label">Follow-ups</span></>}
+        {shown.map((g, n) => { const i = steps.indexOf(g); return <button key={g.id} role="tab" aria-selected={i === current} aria-label={label(g, i)} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : n + 1}</button>; })}
+      </div>}
+      {fillError && <span className="form-error">{fillError}</span>}
       {current < steps.length
-        ? <QuestionStep key={steps[current].id} gap={steps[current]} index={current} total={steps.length} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first}
+        ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))} />
         : <>
           {open.length > 0 && <div className="submit-panel"><div><span className="eyebrow">Not yet</span><h2>{open.length} {open.length === 1 ? "question still needs" : "questions still need"} an answer.</h2></div><button className="btn primary submit-btn" onClick={() => setStep(null)}>Go to {open.length === 1 ? "it" : "the next one"}<i>→</i></button></div>}
-          {open.length === 0 && leaver.handover.status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
-          {open.length === 0 && leaver.handover.status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
-          {open.length === 0 && !["reviewing", "complete"].includes(leaver.handover.status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before anyone gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
+          {open.length === 0 && status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
+          {open.length === 0 && status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
+          {open.length === 0 && !["reviewing", "complete"].includes(status) && <div className="submit-panel"><div><span className="eyebrow">Last step</span><h2>Every question has an answer.</h2><p>Gemini will read all your answers together and check nothing important is missing before anyone gets them.</p>{(submitError || leaver.handover.error) && <span className="form-error">{submitError || leaver.handover.error}</span>}</div><button className="btn primary submit-btn" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"}<i>→</i></button></div>}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
             {steps.filter((g) => g.status === "answered").map((g) => <div className="saved-answer" key={g.id}><b>{g.question}</b><p>{g.answer}</p></div>)}
@@ -173,28 +195,32 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   );
 }
 
-function QuestionStep({ gap, index, total, openLeft, leaverId, docById, first, onAnswered, onNext }: {
-  gap: Gap; index: number; total: number; openLeft: boolean; leaverId: string; docById: Map<string, Doc>; first: string;
-  onAnswered: (g: Gap) => void; onNext: () => void;
+const NTH = ["first", "second", "third", "fourth", "fifth"];
+
+/** One question: why it matters and where it came from, then the answer. Gemini checks the answer before it is
+ *  saved; if it is not enough to act on, its reply and a sharper question appear above the box. */
+function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, first, demoHelp, onAnswered, onNext }: {
+  gap: Gap; label: string; startOpen: boolean; openLeft: boolean; leaverId: string; docById: Map<string, Doc>; first: string;
+  demoHelp: ReactNode; onAnswered: (g: Gap) => void; onNext: () => void;
 }) {
   const [text, setText] = useState("");
   // Each try that Gemini sent back: the question answered, the answer, its reply and the follow-up it asked
   const [tries, setTries] = useState<{ question: string; answer: string; reply: string; followUp: string }[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const followUp = tries.at(-1)?.followUp ?? null;
+  const last = tries.at(-1);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answered = gap.status === "answered";
-  const sourceDocs = [...new Set(gap.sources.map((s) => docById.get(s.document_id)?.title).filter(Boolean))];
+  const sources = [...new Map(gap.sources.map((s) => [s.document_id, docById.get(s.document_id)])).values()].filter((d): d is Doc => !!d);
 
   const check = async () => {
     setChecking(true); setError(null);
     try {
       const attempts = tries.map(({ question, answer }) => ({ question, answer }));
-      const result = await api.check(leaverId, gap.id, { text: text.trim(), question: followUp ?? undefined, attempts });
+      const result = await api.check(leaverId, gap.id, { text: text.trim(), question: last?.followUp, attempts });
       if (result.sufficient) { setMessage(result.message); onAnswered(result.gap); }
       else {
-        setTries([...tries, { question: followUp ?? gap.question, answer: text.trim(), reply: result.message, followUp: result.follow_up ?? gap.question }]);
+        setTries([...tries, { question: last?.followUp ?? gap.question, answer: text.trim(), reply: result.message, followUp: result.follow_up ?? gap.question }]);
         setText("");
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -203,19 +229,13 @@ function QuestionStep({ gap, index, total, openLeft, leaverId, docById, first, o
 
   return (
     <div className="qcard">
-      <div className="q-label">Question {index + 1} of {total}</div>
+      <div className="q-label">{label}</div>
       <div className="q">{gap.question}</div>
-      <div className="q-why"><span>Why it matters</span>{gap.why_it_matters}</div>
-      <details className="evidence"><summary>Source: {sourceDocs.join(", ") || "her documents"}</summary>
-        {gap.sources.map((s) => { const d = docById.get(s.document_id); return <div className="quote" key={s.raw_id}>“{s.quote}”{d && <a href={d.url ?? "#"} target="_blank" rel="noreferrer">{d.title} ↗</a>}</div>; })}
+      <details className="q-why" open={startOpen || undefined}>
+        <summary><i aria-hidden /><b>Why it matters</b><span>· {sources.length} {sources.length === 1 ? "source" : "sources"}</span></summary>
+        <p>{gap.why_it_matters}</p>
+        {sources.length > 0 && <div className="q-from"><span>From</span>{sources.map((d) => <a key={d.id} href={d.url ?? "#"} target="_blank" rel="noreferrer">{d.title}</a>)}</div>}
       </details>
-
-      {tries.length > 0 && <div className="q-thread">
-        {tries.map((t, i) => <div key={i}>
-          <div className="q-turn you"><span>You</span><p>{t.answer}</p></div>
-          <div className="q-turn gemini"><span>Gemini</span><p>{t.reply} <b>{t.followUp}</b></p></div>
-        </div>)}
-      </div>}
 
       {answered
         ? <div className="q-saved">
@@ -223,17 +243,21 @@ function QuestionStep({ gap, index, total, openLeft, leaverId, docById, first, o
             <p>{gap.answer}</p>
             <div className="actions"><button className="btn primary" onClick={onNext}>{openLeft ? "Next open question" : "Review and submit"} →</button></div>
           </div>
-        : <div className={"q-answer" + (gap.demo_hint ? " with-notes" : "")}>
-            <div className="composer">
-              <textarea id={`answer-${gap.id}`} aria-label={followUp ? "Your reply" : "Your answer"} placeholder={followUp ? "Your reply to Gemini's follow-up." : "Type your answer. A few sentences is enough."} value={text} disabled={checking} onChange={(e) => setText(e.target.value)} />
-              <div className="composer-bar">
-                {checking && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
-                {error && <span className="form-error">{error}</span>}
-                <button className="btn primary" disabled={!text.trim() || checking} onClick={check}>Submit answer</button>
-              </div>
+        : <>
+            {tries.map((t, i) => <div className="q-tried" key={i}><span>Not saved yet</span><p>{t.answer}</p><small>Your {NTH[i] ?? "next"} answer</small></div>)}
+            <div className={"composer" + (last ? " asked" : "")}>
+              {last && <div className="q-reply"><p>{last.reply}</p><b>{last.followUp}</b></div>}
+              <textarea id={`answer-${gap.id}`} aria-label={last ? "Add to your answer" : "Your answer"} placeholder={last ? "Add to your answer. A few sentences is enough." : "Type your answer. A few sentences is enough."} value={text} disabled={checking} onChange={(e) => setText(e.target.value)} />
             </div>
-            <Memory gap={gap} name={first} onUse={setText} />
-          </div>}
+            <div className="q-bar">
+              {(demoHelp || gap.demo_answer) && <span className="memory-tag">Demo help</span>}
+              {demoHelp}
+              {gap.demo_answer && <button className="btn" disabled={checking} onClick={() => setText(gap.demo_answer!)}>Use {first}'s answer</button>}
+              {checking && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
+              {error && <span className="form-error">{error}</span>}
+              <button className="btn primary" disabled={!text.trim() || checking} onClick={check}>Save answer</button>
+            </div>
+          </>}
     </div>
   );
 }

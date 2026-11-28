@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { WhosWho } from "./WhosWho";
 
 /** One workspace page: a sidebar with the person and their sections, a header, and the section's content. */
-export interface NavItem { id: string; label: string; icon: string; pill?: string }
+export interface NavItem { id: string; label: string; icon?: string; pill?: string; done?: boolean; count?: number; disabled?: boolean }
 
 interface Props {
   person: { initial: string; name: string; role: string };
@@ -23,8 +23,9 @@ export function Shell({ person, items, active, onSelect, onBack, foot, breadcrum
           <div className="succ-nav-label">Workspace</div>
           <nav role="tablist" aria-label="Workspace">
             {items.map((item) => (
-              <button key={item.id} role="tab" aria-selected={active === item.id} className={active === item.id ? "on" : ""} onClick={() => onSelect(item.id)}>
-                <span className="succ-nav-icon">{item.icon}</span><span>{item.label}</span>{item.pill && <span className="pill-new">{item.pill}</span>}
+              <button key={item.id} role="tab" aria-selected={active === item.id} className={active === item.id ? "on" : ""} disabled={item.disabled} onClick={() => onSelect(item.id)}>
+                {item.icon && <span className="succ-nav-icon">{item.icon}</span>}<span>{item.label}</span>
+                {item.done && <span className="succ-nav-done">✓</span>}{item.count ? <span className="succ-nav-count">{item.count}</span> : null}{item.pill && <span className="pill-new">{item.pill}</span>}
               </button>
             ))}
           </nav>
