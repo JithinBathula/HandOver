@@ -251,8 +251,8 @@ function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, firs
             </div>
             <div className="q-bar">
               {(demoHelp || gap.demo_answer) && <span className="memory-tag">Demo help</span>}
+              {gap.demo_answer && <button className="btn" disabled={checking} onClick={() => setText(gap.demo_answer!)}>Fill in this answer</button>}
               {demoHelp}
-              {gap.demo_answer && <button className="btn" disabled={checking} onClick={() => setText(gap.demo_answer!)}>Use {first}'s answer</button>}
               {checking && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
               {error && <span className="form-error">{error}</span>}
               <button className="btn primary" disabled={!text.trim() || checking} onClick={check}>Save answer</button>
