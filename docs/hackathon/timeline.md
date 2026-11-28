@@ -10,7 +10,8 @@
 | **Prototype submission deadline** | **Oct 18** | The submission time and timezone aren't published. Confirm on Discord. |
 | Evaluation (pre-finale scoring round) | Oct 19 – Nov 6 | Judges score every submission |
 | Finalists announced | Nov 7 | About 4 weeks' notice, meant to give time for visas |
-| **Grand Finale / Demo Day, Singapore** | **Dec 4** | Live demo, in person, max 2 members per team |
+| **Final submission for the finale** | **Dec 2, 11:59 PM IST** | Deck, 3 to 4 minute video, deployed link, repo, description. See [finale-guide.md](finale-guide.md) |
+| **Grand Finale / Demo Day, Singapore** | **Dec 4** | Live demo, in person, max 2 members per team. Schedule in [finale-guide.md](finale-guide.md) |
 
 ## ⚠️ Conflict: roster deadline
 - **Website / FAQ:** you can add or replace teammates "as long as the registration and team formation window is open. It closes on October 11."
