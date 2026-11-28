@@ -194,3 +194,19 @@ def test_demo_follow_up_gets_notes_and_an_answer_and_using_it_completes_the_hand
     _answer_open_and_resubmit(store)
     assert review_handover(store, gemini) == []
     assert store.handover().status == "complete" and gemini.reviews == 1
+
+
+def test_a_review_cut_off_by_a_server_restart_is_reported_not_left_spinning(tmp_path: Path, monkeypatch):
+    from handover import api
+
+    store = _store(tmp_path)  # its handover is "reviewing", as if the server stopped mid-review
+    leaver = Leaver(id="maya-tan", name="Maya Tan", role="Events lead", last_day="2026-11-06")
+    leaver.sync.state = "running"
+    store.save_leaver(leaver)
+    monkeypatch.setattr(api, "stored_leavers", lambda: [store.leaver()])
+    monkeypatch.setattr(api, "open_store", lambda leaver_id: store)
+
+    api.stop_interrupted_work()
+
+    assert store.handover().status == "error" and "Submit again" in store.handover().error
+    assert store.leaver().sync.state == "error"

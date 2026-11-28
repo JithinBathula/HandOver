@@ -5,6 +5,7 @@ import base64
 import binascii
 import json
 import secrets
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -35,7 +36,28 @@ from handover.sources import google_auth
 from handover.store import Store, open_store
 from handover.store import list_leavers as stored_leavers
 
-app = FastAPI(title="Handover", description="Knowledge handover for a departing teammate.")
+
+def stop_interrupted_work() -> None:
+    """Run when the server starts. A sync or a review runs in the background of one server process, so a restart
+    ends it. Say so in the record; otherwise the screen would wait forever for work that is no longer running."""
+    for leaver in stored_leavers():
+        store = open_store(leaver.id)
+        if leaver.sync.state == "running":
+            leaver.sync.state, leaver.sync.error = "error", "Reading was interrupted by a restart. Restart the handover."
+            store.save_leaver(leaver)
+        handover = store.handover()
+        if handover.status == "reviewing":
+            handover.status, handover.error = "error", "The review was interrupted by a restart. Submit again."
+            store.save_handover(handover)
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    stop_interrupted_work()
+    yield
+
+
+app = FastAPI(title="Handover", description="Knowledge handover for a departing teammate.", lifespan=_lifespan)
 
 
 # ---- leavers ----
