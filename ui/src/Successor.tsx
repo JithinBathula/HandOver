@@ -150,11 +150,11 @@ function ViewAs({ recipients, current, onChange }: { recipients: Recipient[]; cu
 /** The recipient's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
 function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
   const [timelineMode, setTimelineMode] = useState<"past" | "upcoming">("past");
-  const today = new Date();
+  const today = new Date(`${leaver.today}T23:59:59`);  // the server's date, which in the demo is the story's
   const daysLeft = Math.max(0, Math.ceil((new Date(`${leaver.last_day}T23:59:59`).getTime() - today.getTime()) / 86400000));
   const since = new Date(today.getTime() - 30 * 86400000);
   const pastTimeline = docs
-    .filter((doc) => doc.modified_at && new Date(doc.modified_at) >= since)
+    .filter((doc) => doc.kind !== "calendar" && doc.modified_at && new Date(doc.modified_at) >= since && new Date(doc.modified_at) <= today)
     .sort((a, b) => new Date(b.modified_at ?? 0).getTime() - new Date(a.modified_at ?? 0).getTime());
   const upcoming = knowledge.filter((item) => item.due && new Date(`${item.due}T23:59:59`) >= today)
     .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? "")).slice(0, 4);

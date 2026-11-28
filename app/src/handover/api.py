@@ -29,7 +29,7 @@ from handover.models import (
     PlannedFile,
     Recipient,
 )
-from handover.pipeline import sync
+from handover.pipeline import sync, today
 from handover.plan import accept_plan, draft_everything, draft_plan
 from handover.review_handover import review_handover
 from handover.sources import google_auth
@@ -69,6 +69,7 @@ class NewLeaver(BaseModel):
 
 class LeaverView(Leaver):
     connected: bool
+    today: str  # the date the app counts from: the story's date in the demo, otherwise the real one
     documents: int
     knowledge: int
     gaps: int
@@ -84,7 +85,7 @@ def _store(leaver_id: str) -> Store:
 
 def _view(store: Store) -> LeaverView:
     leaver = store.leaver()
-    return LeaverView(**leaver.model_dump(), connected=store.token() is not None, documents=len(store.documents()),
+    return LeaverView(**leaver.model_dump(), connected=store.token() is not None, today=today(), documents=len(store.documents()),
                       knowledge=len(store.knowledge()), gaps=len(store.gaps()), handover=store.handover())
 
 

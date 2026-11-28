@@ -52,6 +52,7 @@ export interface InterviewAnswerResponse {
 
 export interface Leaver {
   id: string; name: string; role: string; last_day: string; email: string | null; connected: boolean;
+  today: string;  // the date the app counts from: the story's date in the demo, otherwise the real one
   documents: number; knowledge: number; gaps: number;
   sync: { state: "idle" | "running" | "done" | "error"; step: string | null; read: string[]; reading: string | null; started_at: string | null; finished_at: string | null; error: string | null };
   handover: HandoverState;
