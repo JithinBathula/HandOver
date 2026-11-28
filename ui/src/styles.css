@@ -1025,25 +1025,25 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 .checking-list i { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--accent); border-right-color: transparent; animation: spin 0.8s linear infinite; }
 
 /* Check and release: one card. Who gets what, what is held back, everything else behind a link, approve last. */
-.leaver-page.release-page { padding-top: 6vh; }
+.leaver-page.release-page { padding-top: 0; padding-bottom: 24px; }
 .plan.release { max-width: 1000px; margin: 0 auto; }
-.plan.release h1 { text-align: center; margin-bottom: 10px; }
-.release-lede { text-align: center; color: var(--muted); font-size: 16px; margin: 0 0 30px; }
-.release-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
-.release-person { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
-.release-who { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.plan.release h1 { text-align: center; font-size: 34px; margin-bottom: 6px; }
+.release-lede { text-align: center; color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+.release-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.release-person { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+.release-who { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .release-who > div { flex: 1; min-width: 0; }
-.release-who b { display: block; font-size: 17px; font-weight: 600; }
+.release-who b { display: block; font-size: 15px; font-weight: 600; }
 .release-who small { color: var(--muted); font-size: 13px; }
 .release-who em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; color: #5cc8ff; background: rgba(92,200,255,0.1); border: 1px solid rgba(92,200,255,0.3); }
 .release-who em.all { color: var(--accent); background: rgba(233,180,76,0.1); border-color: rgba(233,180,76,0.35); }
-.release-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
-.release-numbers b { display: block; font: 40px/1 var(--serif); font-weight: 400; }
+.release-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+.release-numbers b { display: inline; font: 28px/1 var(--serif); font-weight: 400; margin-right: 7px; }
 .release-numbers span { color: var(--muted); font-size: 12px; }
-.release-bar { height: 5px; border-radius: 3px; background: var(--line); margin-bottom: 12px; }
+.release-bar { height: 4px; border-radius: 3px; background: var(--line); margin-bottom: 9px; }
 .release-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .release-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.release-files span { width: 100%; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.release-files span { width: 100%; color: var(--muted); font-size: 12px; }
 .release-files i { font-style: normal; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); }
 .release-not { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .release-head { padding: 8px 24px; background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
@@ -1065,3 +1065,7 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 .release-all[open] > summary i { transform: rotate(90deg); }
 .plan-foot.released { background: rgba(90,209,154,0.07); }
 .plan-foot.released > span { color: #5ad19a; }
+.release-files { min-height: 26px; }
+.plan.release .plan-foot { padding: 8px 10px 8px 24px; }
+.plan.release .release-all > summary { padding: 9px 24px; }
+.plan.release .release-head { padding: 6px 24px; }

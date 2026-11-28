@@ -60,10 +60,9 @@ export function Review({ leaver, plan, knowledge, gaps, onChanged, onRelease, on
             </div>
             <div className="release-bar"><i style={{ width: `${plan.files.length ? (files.length / plan.files.length) * 100 : 0}%` }} /></div>
             <div className="release-files">
-              <span>{files.length} of {plan.files.length} files</span>
-              {files.map((f) => <i key={f.document_id}>{f.title}</i>)}
+              <span>{files.length} of {plan.files.length} files{all ? ": every file in the plan" : `, and nothing from the other ${plan.files.length - files.length}`}</span>
+              {!all && files.map((f) => <i key={f.document_id}>{f.title}</i>)}
             </div>
-            {!all && <p className="release-not">Does not get the other {plan.files.length - files.length} files, or anything that comes from them.</p>}
           </div>;
         })}
       </div>
