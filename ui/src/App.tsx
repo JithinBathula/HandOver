@@ -69,7 +69,7 @@ export default function App() {
       const l = await api.leaver(LEAVER_ID);
       setLeaver(l);
       if (l.sync.state !== "running" && l.handover.status !== "reviewing") load();
-    }, 2000);
+    }, 1000);
     return () => clearInterval(t);
   }, [leaver?.sync.state, leaver?.handover.status, load]);
 
