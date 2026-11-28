@@ -3,7 +3,6 @@ import { api } from "./api";
 import type { Doc, Gap, Knowledge, Leaver, SharingPlan } from "./types";
 import { Plan } from "./Plan";
 import { Review } from "./Review";
-import { Memory } from "./Memory";
 import { Shell } from "./Shell";
 import { VideoInterview } from "./VideoInterview";
 
@@ -17,7 +16,8 @@ interface Props {
 
 export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, onSubmit, onRelease, onBack, onRestart, onRefresh, onOpenSuccessor }: Props) {
   type Mode = "written" | "interview";
-  const [mode, setModeState] = useState<Mode>(new URLSearchParams(location.search).get("mode") === "interview" ? "interview" : "written");
+  const initialPage = new URLSearchParams(location.search).get("mode");
+  const [mode, setModeState] = useState<Mode>(initialPage === "interview" ? "interview" : "written");
   const setMode = (next: Mode) => {
     setModeState(next);
     const url = new URL(location.href);
@@ -31,7 +31,8 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [editingPlan, setEditingPlan] = useState(false);  // the leaver went back from the list to change their words
-  const [questionsStarted, setQuestionsStarted] = useState(false);
+  const [questionsStarted, setQuestionsStarted] = useState(initialPage === "written" || initialPage === "interview" || initialPage === "plan");
+  const [viewingPlan, setViewingPlan] = useState(initialPage === "plan");
   // While files are read, the page ticks them off one at a time, even when the server finishes several at once
   // (files that did not change need no re-reading). It never shows more than the server has really read.
   const syncing = leaver.sync.state === "running";
@@ -101,28 +102,38 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
 
   // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do.
   // Three screens, one thing on each: say who it is for, check the list, watch the files being read.
-  if (!plan.accepted_at || syncing || watching || leaver.sync.state === "error" || !questionsStarted) {
+  if (!plan.accepted_at || syncing || watching || leaver.sync.state === "error" || !questionsStarted || viewingPlan) {
     const total = plan.files.length;
     const files = `${total} ${total === 1 ? "file" : "files"}`;
     const read = Math.min(ticked, readSoFar);
-    const stage = plan.accepted_at ? "reading" : plan.instruction && total > 0 && !editingPlan ? "check" : "words";
+    const stage = plan.accepted_at ? (syncing || watching || leaver.sync.state === "error" || !questionsStarted ? "reading" : "check") : plan.instruction && total > 0 && !editingPlan ? "check" : "words";
     const readingDone = leaver.sync.state === "done" && !leaver.sync.error;
     return (
       <Shell
         person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
         items={[
           { id: "plan", label: "Who gets what", icon: "⌁" },
-          { id: "written", label: "Written questions", icon: "✎", disabled: true },
-          { id: "interview", label: "Talk with Ari", icon: "◉", pill: "New", disabled: true },
-          { id: "release", label: "Release", disabled: true },
-        ]} active="plan" onSelect={() => {}} onBack={onBack}
+          { id: "written", label: "Written questions", icon: "✎", disabled: !readingDone },
+          { id: "interview", label: "Talk with Ari", icon: "◉", pill: "New", disabled: !readingDone },
+          { id: "release", label: "Release", disabled: !readingDone || leaver.handover.status !== "complete" },
+        ]} active="plan" onSelect={(id) => {
+          if (!readingDone) return;
+          if (id === "plan") return;
+          setViewingPlan(false);
+          setQuestionsStarted(true);
+          if (id === "interview") setMode("interview");
+          else {
+            setMode("written");
+            setStep(id === "release" ? steps.length : firstOpen === -1 ? steps.length : firstOpen);
+          }
+        }} onBack={onBack}
         foot={stage === "reading"
           ? <><span className="status-dot" /> {readingDone ? "Files read" : `Reading ${read} of ${files}`}<br /><small>{readingDone ? "Ready for your questions" : "Only the files you accepted"}</small></>
           : <><span className="status-dot" /> Nothing read yet<br /><small>You decide what is opened</small></>}
         breadcrumb={`${first}'s workspace / Who gets what`}
         title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : readingDone ? "Your files are ready." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : null}
       >
-        <div className={"leaver-page" + (stage === "words" ? " centered" : "")}><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onNext={() => { setMode("written"); setQuestionsStarted(true); }} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
+        <div className={"leaver-page" + (stage === "words" ? " centered" : "")}><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} readOnly={!!plan.accepted_at} nextLabel={stage === "reading" ? "Next: answer questions →" : "Back to written questions →"} onNext={() => { setViewingPlan(false); setMode("written"); setQuestionsStarted(true); }} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
       </Shell>
     );
   }
@@ -144,6 +155,15 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     : status === "complete" ? (leaver.handover.released_at ? null : "Check and release.")  // released: its own heading, in the middle
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
+    if (id === "plan") {
+      setViewingPlan(true);
+      const url = new URL(location.href);
+      url.searchParams.set("mode", "plan");
+      history.replaceState(null, "", url);
+      return;
+    }
+    setViewingPlan(false);
+    setQuestionsStarted(true);
     if (id === "interview") { setMode("interview"); return; }
     setMode("written");
     setStep(id === "release" ? steps.length : firstOpen === -1 ? 0 : firstOpen);
@@ -161,7 +181,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     <Shell
       person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
       items={[
-        { id: "plan", label: "Who gets what", icon: "⌁", done: true, disabled: true },
+        { id: "plan", label: "Who gets what", icon: "⌁", done: true },
         { id: "written", label: "Written questions", icon: "✎", count: open.length, done: status === "complete" && mode === "written" },
         { id: "interview", label: "Talk with Ari", icon: "◉", pill: "New" },
         { id: "release", label: "Release", disabled: status !== "complete" },
@@ -194,7 +214,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       </div>}
       {(fillError || submitError || (!ended && leaver.handover.error)) && <span className="form-error">{fillError || submitError || leaver.handover.error}</span>}
       {current < steps.length
-        ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
+        ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))}
             onSkip={async () => {
               const next = [...steps.slice(current + 1), ...steps.slice(0, current)].find((g) => g.status === "open");
@@ -244,8 +264,8 @@ const NTH = ["first", "second", "third", "fourth", "fifth"];
 
 /** One question: why it matters and where it came from, then the answer. Gemini checks the answer before it is
  *  saved; if it is not enough to act on, its reply and a sharper question appear above the box. */
-function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, first, demoHelp, onAnswered, onNext, onSkip }: {
-   gap: Gap; label: string; startOpen: boolean; openLeft: boolean; leaverId: string; docById: Map<string, Doc>; first: string;
+function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, demoHelp, onAnswered, onNext, onSkip }: {
+   gap: Gap; label: string; startOpen: boolean; openLeft: boolean; leaverId: string; docById: Map<string, Doc>;
    demoHelp: ReactNode; onAnswered: (g: Gap) => void; onNext: () => void; onSkip: () => Promise<void>;
 }) {
   const [text, setText] = useState("");
@@ -281,40 +301,45 @@ function QuestionStep({ gap, label, startOpen, openLeft, leaverId, docById, firs
   };
 
   return (
-    <div className="qcard">
-      <div className="q-label">{label}</div>
-      <div className="q">{gap.question}</div>
-      <div className="question-context">
-        <details className="q-why" open={startOpen || undefined}>
-          <summary><i aria-hidden /><b>Why it matters</b><span>· {sources.length} {sources.length === 1 ? "source" : "sources"}</span></summary>
-          <p>{gap.why_it_matters}</p>
-          {sources.length > 0 && <div className="q-from"><span>From</span>{sources.map((d) => <a key={d.id} href={d.url ?? "#"} target="_blank" rel="noreferrer">{d.title}</a>)}</div>}
-        </details>
-      </div>
+    <>
+      {!answered && (gap.demo_answer || demoHelp) && <div className="question-demo-actions">
+        {gap.demo_answer && <div className="question-demo-single">
+          <span className="memory-tag">Demo help</span>
+          <button className="btn" disabled={checking || skipping} onClick={() => setText(gap.demo_answer!)}>Fill in this answer</button>
+        </div>}
+        {demoHelp}
+      </div>}
+      <div className="qcard">
+        <div className="q-label">{label}</div>
+        <div className="q">{gap.question}</div>
+        <div className="question-context">
+          <details className="q-why" open={startOpen || undefined}>
+            <summary><i aria-hidden /><b>Why it matters</b><span>· {sources.length} {sources.length === 1 ? "source" : "sources"}</span></summary>
+            <p>{gap.why_it_matters}</p>
+            {sources.length > 0 && <div className="q-from"><span>From</span>{sources.map((d) => <a key={d.id} href={d.url ?? "#"} target="_blank" rel="noreferrer">{d.title}</a>)}</div>}
+          </details>
+        </div>
 
-      {answered
-        ? <div className="q-saved">
-            <div className="q-saved-head"><i>✓</i><b>{message ? "Saved" : "Answered"}</b>{message && <span>{message}</span>}</div>
-            <p>{gap.answer}</p>
-            {openLeft && <div className="actions"><button className="btn primary" onClick={onNext}>Next open question →</button></div>}
-          </div>
-        : <>
-            {tries.map((t, i) => <div className="q-tried" key={i}><span>Not saved yet</span><p>{t.answer}</p><small>Your {NTH[i] ?? "next"} answer</small></div>)}
-            <div className={"composer" + (last ? " asked" : "")}>
-              {last && <div className="q-reply"><p>{last.reply}</p><b>{last.followUp}</b></div>}
-              <textarea id={`answer-${gap.id}`} aria-label={last ? "Add to your answer" : "Your answer"} placeholder={last ? "Add to your answer. A few sentences is enough." : "Type your answer. A few sentences is enough."} value={text} disabled={checking || skipping} onChange={(e) => setText(e.target.value)} />
-              <div className="q-bar">
-                {(demoHelp || gap.demo_answer) && <span className="memory-tag">Demo help</span>}
-                {gap.demo_answer && <button className="btn" disabled={checking || skipping} onClick={() => setText(gap.demo_answer!)}>Fill in this answer</button>}
-                {demoHelp}
-                {checking && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
-                {error && <span className="form-error">{error}</span>}
-                <button className="btn" disabled={checking || skipping} onClick={skip}>{skipping ? "Skipping…" : "Skip question"}</button>
-                <button className="btn primary" disabled={!text.trim() || checking || skipping} onClick={check}>Save answer</button>
-              </div>
+        {answered
+          ? <div className="q-saved">
+              <div className="q-saved-head"><i>✓</i><b>{message ? "Saved" : "Answered"}</b>{message && <span>{message}</span>}</div>
+              <p>{gap.answer}</p>
+              {openLeft && <div className="actions"><button className="btn primary" onClick={onNext}>Next open question →</button></div>}
             </div>
-            <Memory gap={gap} name={first} />
-          </>}
-    </div>
+          : <>
+              {tries.map((t, i) => <div className="q-tried" key={i}><span>Not saved yet</span><p>{t.answer}</p><small>Your {NTH[i] ?? "next"} answer</small></div>)}
+              <div className={"composer" + (last ? " asked" : "")}>
+                {last && <div className="q-reply"><p>{last.reply}</p><b>{last.followUp}</b></div>}
+                <textarea id={`answer-${gap.id}`} aria-label={last ? "Add to your answer" : "Your answer"} placeholder={last ? "Add to your answer. A few sentences is enough." : "Type your answer. A few sentences is enough."} value={text} disabled={checking || skipping} onChange={(e) => setText(e.target.value)} />
+                <div className="q-bar">
+                  {checking && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
+                  {error && <span className="form-error">{error}</span>}
+                  <button className="btn" disabled={checking || skipping} onClick={skip}>{skipping ? "Skipping…" : "Skip question"}</button>
+                  <button className="btn primary" disabled={!text.trim() || checking || skipping} onClick={check}>Save answer</button>
+                </div>
+              </div>
+            </>}
+      </div>
+    </>
   );
 }
