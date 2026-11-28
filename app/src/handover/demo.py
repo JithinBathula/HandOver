@@ -8,6 +8,7 @@ from typing import Literal, NamedTuple
 from pydantic import BaseModel
 
 from handover.llm.gemini import Gemini
+from handover.models import Gap
 from handover.store import Store
 
 
@@ -102,6 +103,24 @@ mainly about, or "other" if none fits. For "other", write a short, plausible ans
 consistent with the answer key and never contradicting it."""
 
 
+FOLLOW_UP_SYSTEM = """A demo visitor is playing {leaver}, who is leaving and handing over their work. The final check
+asked {leaver} the follow-up questions below. For each one, write what {leaver} would say:
+- answer: two or three sentences in {leaver}'s own voice that fully answer the question. Use the answer key where it
+  covers the question and never contradict it. Where it does not, give a plausible, specific answer: a name, a date,
+  an amount, or who to ask.
+- notes: the same facts as three or four short lines, the way {leaver} would remember them."""
+
+
+class FollowUpAnswer(BaseModel):
+    gap_id: str
+    answer: str
+    notes: list[str]
+
+
+class FollowUpAnswers(BaseModel):
+    answers: list[FollowUpAnswer]
+
+
 class Match(BaseModel):
     gap_id: str
     topic: Literal[tuple(TOPICS) + ("other",)]  # type: ignore[valid-type]
@@ -137,3 +156,23 @@ def prepare_demo(store: Store, gemini: Gemini | None = None, log=print) -> None:
     if missing := [k for k, t in TOPICS.items() if t.memory and k not in matched]:
         log(f"warning: no question matched {', '.join(missing)}")
     log(f"{len(asked)} questions for the visitor, {len(gaps) - len(asked)} answered for them")
+
+
+def is_demo(gaps: list[Gap]) -> bool:
+    """True once demo-prep has run on this handover."""
+    return any(g.demo_answer for g in gaps)
+
+
+def prepare_follow_ups(follow_ups: list[Gap], leaver: str, gemini: Gemini | None = None) -> None:
+    """Demo mode: give each follow-up question the leaver's notes and a ready answer, like the four secrets have,
+    so a visitor is never left facing a question they cannot answer."""
+    key = "\n".join(f"{t.about}\nAnswer: {t.answer}" for t in TOPICS.values())
+    questions = "\n".join(f"[{g.id}] {g.question}" for g in follow_ups)
+    result = (gemini or Gemini()).generate_structured(
+        f"Answer key:\n{key}\n\nFollow-up questions:\n{questions}", FollowUpAnswers,
+        system=FOLLOW_UP_SYSTEM.format(leaver=leaver), quick=True,
+    )
+    by_id = {a.gap_id: a for a in result.answers}
+    for gap in follow_ups:
+        if a := by_id.get(gap.id):
+            gap.demo_answer, gap.demo_hint = a.answer, "\n".join(a.notes)

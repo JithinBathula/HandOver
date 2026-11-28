@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from handover.models import Gap, HandoverAnswer, HandoverState, InterviewState, Knowledge, Source
+from handover.models import Gap, HandoverAnswer, HandoverState, InterviewState, Knowledge, Leaver, Source
 from handover.review_handover import review_handover
 from handover.store import Store
 
@@ -159,3 +159,38 @@ def test_follow_up_on_a_demo_question_keeps_its_memories(tmp_path: Path):
     assert follow_ups[0].demo_hint == "Orchid double-booked us"
     store.restart_handover()
     assert store.gaps()[0].status == "open"
+
+
+class DemoGemini:
+    """Answers the review with one follow-up, then the demo's request for a prepared answer to it."""
+
+    def __init__(self):
+        self.reviews = 0
+
+    def generate_structured(self, prompt, schema, system=None, quick=False):
+        if "answers" in schema.model_fields:
+            gap_id = prompt.rsplit("[", 1)[1].split("]")[0]
+            return schema.model_validate({"answers": [
+                {"gap_id": gap_id, "answer": "Jun found out, ten days before.", "notes": ["Jun found out", "Ten days before"]}]})
+        self.reviews += 1
+        return schema.model_validate({"remaining_gaps": [_follow_up("g-venue", "Who found out?")]})
+
+
+def test_demo_follow_up_gets_notes_and_an_answer_and_using_it_completes_the_handover(tmp_path: Path):
+    store = _store(tmp_path)
+    store.save_leaver(Leaver(id="maya-tan", name="Maya Tan", role="Events lead", last_day="2026-11-06"))
+    gaps = store.gaps()
+    gaps[0].demo_hint, gaps[0].demo_answer = "Orchid double-booked us", "Orchid double-booked us in 2025."
+    store.replace_gaps(gaps)
+    gemini = DemoGemini()
+
+    follow_up = review_handover(store, gemini)[0]
+    assert follow_up.demo_answer == "Jun found out, ten days before."
+    assert follow_up.demo_hint == "Jun found out\nTen days before"
+
+    # The visitor clicks "Fill in": the prepared answer is not sent back for another check
+    follow_up.status, follow_up.answer = "answered", follow_up.demo_answer
+    store.save_gap(follow_up)
+    _answer_open_and_resubmit(store)
+    assert review_handover(store, gemini) == []
+    assert store.handover().status == "complete" and gemini.reviews == 1
