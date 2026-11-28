@@ -3,6 +3,7 @@
 plain text; the whole calendar becomes one document."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from googleapiclient.discovery import build
@@ -36,33 +37,37 @@ def list_files(store: Store) -> list[PlannedFile]:
 
 def read_drive(store: Store, only: set[str], calendar_months: int = 12) -> Iterator[Document]:
     """Read the files whose document id is in `only`, which is what the leaver approved. No other file is opened,
-    and the calendar is read only if it is in `only` too."""
+    and the calendar is read only if it is in `only` too. The files are fetched at the same time, not one by one."""
     creds = credentials(store)
     drive = build("drive", "v3", credentials=creds, cache_discovery=False)
-    for f, path in _owned_files(drive):
-        if Document.make_id(f["id"]) not in only:
-            continue
-        export_mime, kind = EXPORT[f["mimeType"]]
-        text = drive.files().export(fileId=f["id"], mimeType=export_mime).execute().decode("utf-8")
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        if export_mime == "text/markdown":
-            text = clean_markdown(text)
-        owners = f.get("owners") or []
-        yield Document(
-            id=Document.make_id(f["id"]),
-            title=f["name"],
-            path=path,
-            kind="transcript" if "transcript" in f["name"].lower() else kind,
-            author=owners[0].get("emailAddress") if owners else None,
-            modified_at=datetime.fromisoformat(f["modifiedTime"]),
-            text=text.strip(),
-            content_hash=Document.make_id(text),
-            url=f.get("webViewLink"),
-        )
-    if CALENDAR_ID in only:
-        events = read_calendar(creds, calendar_months)
-        if events:
+    approved = [(f, path) for f, path in _owned_files(drive) if Document.make_id(f["id"]) in only]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        calendar = pool.submit(read_calendar, creds, calendar_months) if CALENDAR_ID in only else None
+        yield from pool.map(lambda item: _read_file(creds, *item), approved)
+        if calendar and (events := calendar.result()):
             yield calendar_document(events)
+
+
+def _read_file(creds, f: dict, path: str) -> Document:
+    """Export one file as text. Each call has its own connection, because one connection cannot be shared by threads."""
+    drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+    export_mime, kind = EXPORT[f["mimeType"]]
+    text = drive.files().export(fileId=f["id"], mimeType=export_mime).execute().decode("utf-8")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if export_mime == "text/markdown":
+        text = clean_markdown(text)
+    owners = f.get("owners") or []
+    return Document(
+        id=Document.make_id(f["id"]),
+        title=f["name"],
+        path=path,
+        kind="transcript" if "transcript" in f["name"].lower() else kind,
+        author=owners[0].get("emailAddress") if owners else None,
+        modified_at=datetime.fromisoformat(f["modifiedTime"]),
+        text=text.strip(),
+        content_hash=Document.make_id(text),
+        url=f.get("webViewLink"),
+    )
 
 
 def _owned_files(drive) -> list[tuple[dict, str]]:
