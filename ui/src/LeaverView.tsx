@@ -129,7 +129,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     : following ? (open.length ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.` : "Final check: follow-ups answered.")
     : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
     : status === "reviewing" ? "Checking your answers."
-    : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
+    : status === "complete" ? (leaver.handover.released_at ? null : "Check and release.")  // released: its own heading, in the middle
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
     setMode("written");
@@ -148,7 +148,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
       items={[
         { id: "plan", label: "Who gets what", done: true, disabled: true },
-        { id: "questions", label: "Questions", count: open.length },
+        { id: "questions", label: "Questions", count: open.length, done: status === "complete" },
         { id: "release", label: "Release", disabled: status !== "complete" },
       ]}
       active={atRelease ? "release" : "questions"} onSelect={goTo} onBack={onBack}
@@ -164,7 +164,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         </div>}
       </>}
     >
-    <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""} ${atRelease ? "release-page" : ""}`}>
+    <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""} ${atRelease && leaver.handover.released_at ? "centered" : ""}`}>
       {restartOpen && <div className="restart-panel">
         <div><b>Start this handover again?</b><span>This deletes the submitted handover, clears every saved answer, and removes generated follow-up questions.</span></div>
         <label>Type <strong>restart</strong> to confirm<input autoFocus value={restartText} onChange={(event) => setRestartText(event.target.value)} placeholder="restart" /></label>
