@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Memory } from "./Memory";
+import { HandMascot } from "./Mascot";
 import type { Doc, Gap, InterviewState, Knowledge, Leaver } from "./types";
 
 interface Props {
@@ -11,11 +12,12 @@ interface Props {
   onRefresh: () => Promise<void>;
   onSubmit: () => Promise<void>;
   onOpenSuccessor: () => void;
+  onReview: () => void;  // go to the final step, where the leaver approves and releases
 }
 
 type AvatarMode = "idle" | "speaking" | "listening" | "thinking";
 
-export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSubmit, onOpenSuccessor }: Props) {
+export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSubmit, onOpenSuccessor, onReview }: Props) {
   const [interview, setInterview] = useState<InterviewState | null>(null);
   const [avatarMode, setAvatarMode] = useState<AvatarMode>("idle");
   const [typedAnswer, setTypedAnswer] = useState("");
@@ -43,27 +45,35 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
     return () => { autoRef.current = false; activeAudio.current?.pause(); stopSpeech.current?.(); };
   }, [leaver.id]);
 
+  // Ari says the text out loud. Resolves when the audio ends, or at once when skipSpeech() cuts it short,
+  // which also works while the audio is still being generated.
   const speak = async (text: string) => {
     if (!text.trim()) return;
     activeAudio.current?.pause();
     setAvatarMode("thinking"); setTalking(true); setSpoken("");
+    let skipped = false;
+    stopSpeech.current = () => { skipped = true; };
     try {
       const blob = await api.speakInterview(leaver.id, text);
+      if (skipped) return;
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       activeAudio.current = audio;
       setAvatarMode("speaking"); setSpoken(text);
       await new Promise<void>((resolve) => {
         const done = () => { URL.revokeObjectURL(url); stopSpeech.current = null; resolve(); };
-        stopSpeech.current = done;
+        stopSpeech.current = () => { audio.pause(); done(); };
         audio.onended = done;
         audio.onerror = done;
         audio.play().catch(done);
       });
     } finally {
+      stopSpeech.current = null;
       setAvatarMode("idle"); setTalking(false);
     }
   };
+  // The leaver has heard enough: stop Ari and go straight to the answer box
+  const skipSpeech = () => stopSpeech.current?.();
 
   const start = async () => {
     setBusy(true); setError(null); setNotice("Gemini is arranging your work into a conversation…");
@@ -156,6 +166,19 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
     finally { setBusy(false); }
   };
 
+  const skipQuestion = async () => {
+    setBusy(true); setError(null);
+    try {
+      const next = await api.skipInterviewQuestion(leaver.id);
+      setInterview(next);
+      setTypedAnswer("");
+      await onRefresh();
+      if (next.phase === "asking" && next.current_question) await speak(`No problem. ${next.current_question}`);
+      else setAutoMode(true);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
+    finally { setBusy(false); setAvatarMode("idle"); }
+  };
+
   const answeredCount = gaps.filter((gap) => gap.status === "answered").length;
   const asking = gaps.find((gap) => gap.id === interview?.current_gap_id);
   const first = leaver.name.split(" ")[0];
@@ -184,11 +207,13 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
       <Avatar mode="idle" />
       <span className="eyebrow">Conversation complete</span>
       <h1>That’s the story captured.</h1>
-      <p>{leaver.handover.status === "reviewing" ? "Gemini is now comparing the conversation with the source material for any important remaining gap." : leaver.handover.status === "complete" ? "The final review passed. The onboarding workspace is unlocked for the next person." : `Ari saved ${interview.turns.filter((turn) => turn.sufficient).length} answers as handover context. You can review them in Written questions, or send everything through the final completeness check.`}</p>
+      <p>{leaver.handover.status === "reviewing" ? "Gemini is now comparing the conversation with the source material for any important remaining gap." : leaver.handover.status === "complete" ? (leaver.handover.released_at ? "The handover is released. Each person can now see their share." : "The final review passed. Nothing is shared until you approve it.") : `Ari saved ${interview.turns.filter((turn) => turn.sufficient).length} answers as handover context. You can review them in Written questions, or send everything through the final completeness check.`}</p>
       {error && <span className="form-error">{error}</span>}
       {leaver.handover.status === "reviewing" && <span className="checking"><span className="spinner" /> Gemini is reviewing the handover…</span>}
       {!["reviewing", "complete"].includes(leaver.handover.status) && <button className="btn primary interview-start" disabled={busy} onClick={submitFinal}>{busy ? "Submitting…" : "Submit handover for final review"} <i>→</i></button>}
-      {leaver.handover.status === "complete" && <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what Ben gets <i>→</i></button>}
+      {leaver.handover.status === "complete" && (leaver.handover.released_at
+        ? <button className="btn primary interview-start" onClick={onOpenSuccessor}>See what each person gets <i>→</i></button>
+        : <button className="btn primary interview-start" onClick={onReview}>Review and release <i>→</i></button>)}
     </section>
   );
 
@@ -220,6 +245,7 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
               <span>Ari is getting ready to speak…</span>
               <div className="ari-skeleton"><i /><i /><i /></div>
             </div>}
+            {talking && <button className="btn wide-control skip-speech" onClick={skipSpeech}>Start answering<span>→</span></button>}
             {!auto && !busy && <button className="btn primary wide-control" onClick={() => setAutoMode(true)}>Continue the interview<span>▶</span></button>}
           </> : <div className="asking-in">
             <span className="chapter-label">Question {interview.current_item + 1} of {interview.timeline.length}</span>
@@ -244,7 +270,10 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
                     {recording ? <><i className="stop" />Stop and send</> : <><MicIcon />Answer by voice</>}
                   </button>
                   {busy && <span className="checking"><span className="spinner" /> Gemini is checking your answer…</span>}
-                  <button className="btn primary" disabled={busy || recording || !typedAnswer.trim()} onClick={() => sendAnswer({ text: typedAnswer.trim() })}>Submit answer</button>
+                  <div className="composer-actions">
+                    <button className="btn" disabled={busy || recording} onClick={skipQuestion}>Skip question</button>
+                    <button className="btn primary" disabled={busy || recording || !typedAnswer.trim()} onClick={() => sendAnswer({ text: typedAnswer.trim() })}>Submit answer</button>
+                  </div>
                 </div>
               </div>
               {asking && <Memory gap={asking} name={first} onUse={setTypedAnswer} />}
@@ -259,10 +288,9 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
 }
 
 function Avatar({ mode }: { mode: AvatarMode }) {
-  return <div className={`ai-avatar ${mode}`} aria-label={`AI avatar is ${mode}`}>
-    <div className="avatar-halo halo-one" /><div className="avatar-halo halo-two" />
-    <div className="avatar-head"><i className="avatar-eye left" /><i className="avatar-eye right" /><span className="avatar-mouth" /></div>
-    <div className="avatar-shoulders" />
+  return <div className={`ai-avatar ${mode}`}>
+    <div className="mascot-halo" />
+    <HandMascot />
   </div>;
 }
 

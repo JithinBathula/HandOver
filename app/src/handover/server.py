@@ -13,7 +13,8 @@ from handover.mcp_server import mcp, mcp_app
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # a mounted app's own lifespan doesn't run, so start the MCP session manager here
+    # a mounted app's own lifespan doesn't run, so do the API's start-up step and start the MCP session manager here
+    api.stop_interrupted_work()
     async with mcp.session_manager.run():
         yield
 

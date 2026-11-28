@@ -7,6 +7,8 @@ A company runs a customer conference every March. **Maya**, who has organised it
 
 Our app reads Maya's Google Drive and Calendar, finds where the documents go quiet, and asks Maya those questions before she leaves. Ben then gets a map of everything she knew, reasons included.
 
+Maya stays in control throughout. She says who gets what before anything is read, and nobody sees anything until she approves the result. **Karl**, a finance temp, gets only the budget and the task timeline, so the demo can show two people asking the same question and getting different answers.
+
 All names, companies and events are fictional. The demo data lives in Maya's Google account (mayakestreltest@gmail.com): a "Summit 2027" folder in Drive with 8 files, plus 14 calendar events. Everything in it follows this file. Today in the story is **2026-10-09**.
 
 ## Words you'll see
@@ -27,11 +29,12 @@ All names, companies and events are fictional. The demo data lives in Maya's Goo
 
 **Ben Ong**, an account executive in sales, takes over the Summit from 2026-10-19. He has attended one Summit as a guest and has never organised an event.
 
-## People (five, no more)
+## People (six, no more)
 | Name | Role | How they appear in the documents |
 |---|---|---|
 | Maya Tan | Events & Marketing Coordinator. The leaver, and the one answering the app's questions. | Author of every document |
 | Ben Ong | Successor. Needs everything explained. | Only in the October handover note and calendar |
+| Karl Mendoza | Finance temp helping Farah. Receives part of the handover: the budget and the task timeline, nothing else. | In none of the documents. Maya names him when she says who gets what |
 | Jun Wong | Head of Marketing, Maya's boss, owns the Summit budget | Decides things verbally, so the notes just say "Jun agreed", "per Jun" |
 | Mr Lim (Lim Boon Keng) | Events manager at **Hotel Marina**, the venue | Venue contact |
 | Farah Hassan | Finance business partner | Must approve any budget line over SGD 5,000 |
@@ -63,6 +66,29 @@ Suppliers and speakers are named but are not characters: **Lotus Catering** (cat
 | 2026-12-08 | Invitations go out |
 | 2027-03-04 | Catering headcount to Mr Lim |
 | **2027-03-18** | **The Summit** |
+
+## Who gets what (the security part of the demo)
+Added on 2026-11-25 after the mentor's feedback. Design and reasons: [../decisions/log.md](../decisions/log.md).
+
+**What Maya says** when the app asks who the handover is for:
+
+> "Ben Ong takes over the Summit, so he gets everything in the Summit 2027 folder and my calendar. Karl Mendoza, a finance temp helping Farah, only needs the budget and the task timeline."
+
+Gemini turns that into a table of files and people. Maya checks it and accepts. Only then are the files opened.
+
+| Person | Gets | Same question, different answer |
+|---|---|---|
+| Ben Ong | All 8 files in the Summit 2027 folder, and the calendar | "Why did we pick Hotel Marina?" gets the full reason, in Maya's words |
+| Karl Mendoza | The budget and the task timeline | The same question gets "that is not in what was shared with you". "What is the AV budget?" gets SGD 14,000, waiting on Farah |
+
+**Personal items.** Maya's calendar also holds two private events. Gemini flags them as personal and they are held back from everyone unless Maya chooses to share them:
+
+| Date | Event |
+|---|---|
+| 2026-09-11 | Interview: Northwind Events, final round ("Do not mention to Jun") |
+| 2026-10-16 | Dentist: wisdom tooth follow-up |
+
+So when Ben asks "Why is Maya leaving?", the app has nothing to tell him.
 
 ## The four secrets (the planted gaps)
 Only Maya knows these. The documents give the instruction but never the reason, and without the reason Ben would make an expensive mistake. They are used to check the extraction and to script the demo, so **the documents must never say them**.

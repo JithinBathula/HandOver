@@ -1,4 +1,4 @@
-import type { AskAnswer, ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver } from "./types";
+import type { ChatTurn, CheckResponse, Doc, Gap, HandoverState, InterviewAnswerResponse, InterviewState, Knowledge, Leaver, Recipient, Share, SharePreview, SharingPlan } from "./types";
 
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -28,9 +28,15 @@ export const api = {
   interview: (id: string) => get<InterviewState>(`/leavers/${id}/interview`),
   startInterview: (id: string) => mutate<InterviewState>(`/leavers/${id}/interview/start`, { method: "POST" }),
   advanceInterview: (id: string) => mutate<InterviewState>(`/leavers/${id}/interview/advance`, { method: "POST" }),
+  skipInterviewQuestion: (id: string) => mutate<InterviewState>(`/leavers/${id}/interview/skip`, { method: "POST" }),
   answerInterview: (id: string, body: { text?: string; audio_base64?: string; mime_type?: string }) =>
     mutate<InterviewAnswerResponse>(`/leavers/${id}/interview/answer`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }),
+  updateGap: (id: string, gapId: string, status: "open" | "answered" | "dropped", answer?: string) =>
+    mutate<Gap>(`/leavers/${id}/gaps/${gapId}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status, answer }),
     }),
   speakInterview: async (id: string, text: string) => {
     const response = await fetch(`${BASE}/leavers/${id}/interview/speak`, {
@@ -51,13 +57,33 @@ export const api = {
       method: "PATCH", headers: { "content-type": "application/json" },
       body: JSON.stringify({ status: "answered", answer }),
     }),
-  ask: (id: string, body: { question: string; history: ChatTurn[]; successor?: string }) =>
-    mutate<AskAnswer>(`/leavers/${id}/ask`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  plan: (id: string) => get<SharingPlan>(`/leavers/${id}/plan`),
+  /** Gemini turns the leaver's words into a who-gets-what table from file names. Nothing is read. */
+  draftPlan: (id: string, instruction: string) =>
+    mutate<SharingPlan>(`/leavers/${id}/plan/draft`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ instruction }),
     }),
+  /** Every file, in one share for everyone. Lists file names only. Nothing is read. */
+  draftEverything: (id: string) => mutate<SharingPlan>(`/leavers/${id}/plan/everything`, { method: "POST" }),
+  /** The leaver accepts the table (file id -> recipient ids). Reading starts, for those files only. */
+  acceptPlan: (id: string, shares: Record<string, string[]>) =>
+    mutate<SharingPlan>(`/leavers/${id}/plan/accept`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ shares }),
+    }),
+  recipients: (id: string) => get<Recipient[]>(`/leavers/${id}/recipients`),
+  /** What one recipient may see. Fails with the server's reason if the handover is not released to them. */
+  share: (id: string, recipientId: string) => mutate<Share>(`/leavers/${id}/shares/${recipientId}`, { method: "GET" }),
+  /** For the leaver: how much each person would get. */
+  review: (id: string) => get<SharePreview[]>(`/leavers/${id}/review`),
+  /** Hold one item back from everyone, or share one that was held back. */
+  setHidden: (id: string, itemId: string, hidden: boolean) =>
+    mutate<{ id: string; hidden: boolean }>(`/leavers/${id}/hidden/${itemId}`, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden }),
+    }),
+  release: (id: string) => mutate<HandoverState>(`/leavers/${id}/release`, { method: "POST" }),
   /** The chat answer as Gemini writes it: onText gets each new piece; resolves with the sources and follow-ups. */
-  askStream: async (id: string, body: { question: string; history: ChatTurn[]; successor?: string }, onText: (text: string) => void) => {
-    const r = await fetch(`${BASE}/leavers/${id}/ask/stream`, {
+  askStream: async (id: string, recipientId: string, body: { question: string; history: ChatTurn[] }, onText: (text: string) => void) => {
+    const r = await fetch(`${BASE}/leavers/${id}/shares/${recipientId}/ask/stream`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
     if (!r.ok || !r.body) {

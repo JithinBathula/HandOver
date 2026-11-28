@@ -25,6 +25,8 @@ exactly one merged item's `source_ids`.
 - `who` is the union. `kind`, `working_notes`, `due`, `owner` carry over; when sources differ, keep the most \
 specific or most recent value.
 - If sources state incompatible facts (one says 180 guests, another 200), keep both in `details` and say they disagree.
+- Items with `personal: yes` are about {leaver}'s private life. Keep each one as its own item: never merge it with
+  an item that is not personal.
 """
 
 MERGE_PROMPT = """Raw items of type "{type}":
@@ -80,8 +82,37 @@ class LinkResult(BaseModel):
 
 
 def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print) -> tuple[list[Knowledge], list[Gap]]:
-    """Merge the raw layer into Knowledge items with links. Returns the items and any contradiction gaps."""
-    raw = {r.id: r for r in store.raw_knowledge()}
+    """Merge the whole raw layer into Knowledge items with links, and store them. Returns the items and any
+    contradiction gaps."""
+    merged, contradictions = merge(store.raw_knowledge(), gemini, leaver, role, today, last_day, log)
+    store.replace_knowledge(merged)
+    return merged, contradictions
+
+
+def consolidate_shares(store: Store, gemini: Gemini, leaver: str, role: str, today: str, last_day: str,
+                       rebuild_all: bool, log=print) -> None:
+    """For every recipient who was given only some of the files, merge the raw items from those files alone and
+    store the result as that person's own knowledge. Someone given every file reads the main merged knowledge.
+    A share is rebuilt when the documents changed (`rebuild_all`) or the person's files did."""
+    plan = store.plan()
+    every_file = {f.document_id for f in plan.files}
+    for recipient in plan.recipients:
+        mine = plan.files_for(recipient.id)
+        if mine == every_file or (not rebuild_all and plan.built_for.get(recipient.id) == sorted(mine)):
+            continue
+        log(f"  {recipient.name}: {len(mine)} of {len(every_file)} files")
+        raw = [r for r in store.raw_knowledge() if r.document_id in mine]
+        knowledge, _ = merge(raw, gemini, leaver, role, today, last_day, log, quick=True) if raw else ([], [])
+        store.save_shared_knowledge(recipient.id, knowledge)
+        plan.built_for[recipient.id] = sorted(mine)
+    store.save_plan(plan)
+
+
+def merge(raw_items: list[RawKnowledge], gemini: Gemini, leaver: str, role: str, today: str, last_day: str, log=print,
+          quick: bool = False) -> tuple[list[Knowledge], list[Gap]]:
+    """Merge these raw items, and only these, into Knowledge items with links. Nothing is stored.
+    `quick` is for a recipient's share, which is a small merge over a few files."""
+    raw = {r.id: r for r in raw_items}
     by_type: dict[KnowledgeType, list[RawKnowledge]] = defaultdict(list)
     for r in raw.values():
         by_type[r.type].append(r)
@@ -90,13 +121,13 @@ def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str
     for t, items in by_type.items():
         system = MERGE_SYSTEM.format(leaver=leaver, role=role, today=today, last_day=last_day, type=t)
         prompt = MERGE_PROMPT.format(type=t, items="\n\n".join(_raw_text(r) for r in items))
-        result = gemini.generate_structured(prompt, MergeResult, system=system)
+        result = gemini.generate_structured(prompt, MergeResult, system=system, quick=quick)
         merged += _to_knowledge(t, result.items, raw)
         log(f"  {t}: {len(items)} raw -> {len([m for m in merged if m.type == t])} merged")
 
     system = LINK_SYSTEM.format(leaver=leaver, role=role)
     prompt = LINK_PROMPT.format(items="\n".join(_merged_text(k) for k in merged))
-    result = gemini.generate_structured(prompt, LinkResult, system=system)
+    result = gemini.generate_structured(prompt, LinkResult, system=system, quick=quick)
     ids = {k.id for k in merged}
     by_id = {k.id: k for k in merged}
     for link in result.links:
@@ -112,7 +143,6 @@ def consolidate(store: Store, gemini: Gemini, leaver: str, role: str, today: str
         sources = [s for i in kids for s in by_id[i].sources[:1]]
         contradictions.append(Gap(id="g-" + _hash("contradiction:" + ":".join(sorted(kids))), question=c.question,
                                   why_it_matters=c.why_it_matters, sources=sources, knowledge_ids=kids, priority=4))
-    store.replace_knowledge(merged)
     return merged, contradictions
 
 
@@ -126,11 +156,14 @@ def _to_knowledge(t: KnowledgeType, items: list[MergedItem], raw: dict[str, RawK
             continue
         seen.update(s.raw_id for s in sources)
         fields = _clean(m.model_dump(exclude={"source_ids"}) | {"type": t})
-        out.append(Knowledge(id="k-" + _hash(f"{t}:{m.title.lower().strip()}"), sources=sources, **fields))
+        # Personal is decided by the evidence, not by the merge: one personal source makes the item personal.
+        # Personal items start hidden, so they reach nobody unless the leaver chooses to share them.
+        fields["personal"] = any(raw[s.raw_id].personal for s in sources)
+        out.append(Knowledge(id="k-" + _hash(f"{t}:{m.title.lower().strip()}"), sources=sources, hidden=fields["personal"], **fields))
     for r in raw.values():
         if r.type == t and r.id not in seen:
             fields = _clean(r.model_dump(exclude={"id", "document_id", "quote"}))
-            out.append(Knowledge(id="k-" + _hash(f"{t}:{r.title.lower().strip()}"), sources=[Source(raw_id=r.id, document_id=r.document_id, quote=r.quote)], **fields))
+            out.append(Knowledge(id="k-" + _hash(f"{t}:{r.title.lower().strip()}"), sources=[Source(raw_id=r.id, document_id=r.document_id, quote=r.quote)], hidden=r.personal, **fields))
     return out
 
 
@@ -147,7 +180,8 @@ def _clean(fields: dict) -> dict:
 
 def _raw_text(r: RawKnowledge) -> str:
     extra = {k: v for k, v in r.model_dump(include={"why", "who", "when", "kind", "working_notes", "due", "owner"}).items() if v}
-    return f"[{r.id}] {r.title}\n{r.details}\n" + "".join(f"{k}: {v}\n" for k, v in extra.items())
+    personal = "personal: yes\n" if r.personal else ""
+    return f"[{r.id}] {r.title}\n{r.details}\n" + "".join(f"{k}: {v}\n" for k, v in extra.items()) + personal
 
 
 def _merged_text(k: Knowledge) -> str:

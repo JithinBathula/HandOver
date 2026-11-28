@@ -150,6 +150,21 @@ def advance_interview(store: Store) -> InterviewState:
     return state
 
 
+def skip_interview_question(store: Store) -> InterviewState:
+    """Drop the current interview question and continue to the next one."""
+    state = store.interview()
+    if state.status != "in_progress" or state.phase != "asking" or not state.current_gap_id:
+        raise RuntimeError("the interview is not waiting for a question to skip")
+    gap = store.get_gap(state.current_gap_id)
+    if not gap or gap.status != "open":
+        raise RuntimeError("the current handover question is no longer open")
+    gap.status, gap.answer = "dropped", None
+    store.save_gap(gap)
+    _move_after_answer(store, state)
+    store.save_interview(state)
+    return state
+
+
 def answer_interview(
     store: Store,
     text_answer: str = "",

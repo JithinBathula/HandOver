@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # gemini-3.8-flash is served on Vertex from "global", not asia-southeast1 (checked 2026-10-12)
     google_cloud_location: str = "global"
     # Verified at https://ai.google.dev/gemini-api/docs/models on 2026-10-08
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-4-hydrogen"
     gemini_tts_model: str = "gemini-3.8-flash-tts"
     gemini_voice: str = "Kore"
 

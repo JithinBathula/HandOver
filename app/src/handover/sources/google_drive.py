@@ -3,12 +3,13 @@
 plain text; the whole calendar becomes one document."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from googleapiclient.discovery import build
 
 from handover.ingest.text import clean_markdown
-from handover.models import Document
+from handover.models import Document, PlannedFile
 from handover.sources.google_auth import credentials
 from handover.sources.local import calendar_document
 from handover.store import Store
@@ -22,36 +23,59 @@ EXPORT = {  # Drive mime type -> (export format, document kind)
 FIELDS = "nextPageToken, files(id,name,mimeType,parents,owners,modifiedTime,webViewLink)"
 
 
-def read_drive(store: Store, folder: str | None = None, calendar_months: int = 12) -> Iterator[Document]:
-    """Every Doc, Sheet and Slides file the leaver's account owns (optionally only under `folder`), then the calendar."""
+CALENDAR_ID = Document.make_id("calendar")
+
+
+def list_files(store: Store) -> list[PlannedFile]:
+    """The leaver's files and their calendar, by name only. Nothing is opened."""
+    drive = build("drive", "v3", credentials=credentials(store), cache_discovery=False)
+    files = [PlannedFile(document_id=Document.make_id(f["id"]), title=f["name"], path=path, kind=EXPORT[f["mimeType"]][1])
+             for f, path in _owned_files(drive)]
+    calendar = PlannedFile(document_id=CALENDAR_ID, title="Calendar", path="calendar", kind="calendar")
+    return sorted(files, key=lambda f: f.path) + [calendar]
+
+
+def read_drive(store: Store, only: set[str], calendar_months: int = 12) -> Iterator[Document]:
+    """Read the files whose document id is in `only`, which is what the leaver approved. No other file is opened,
+    and the calendar is read only if it is in `only` too. The files are fetched at the same time, not one by one."""
     creds = credentials(store)
     drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+    approved = [(f, path) for f, path in _owned_files(drive) if Document.make_id(f["id"]) in only]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        calendar = pool.submit(read_calendar, creds, calendar_months) if CALENDAR_ID in only else None
+        yield from pool.map(lambda item: _read_file(creds, *item), approved)
+        if calendar and (events := calendar.result()):
+            yield calendar_document(events)
+
+
+def _read_file(creds, f: dict, path: str) -> Document:
+    """Export one file as text. Each call has its own connection, because one connection cannot be shared by threads."""
+    drive = build("drive", "v3", credentials=creds, cache_discovery=False)
+    export_mime, kind = EXPORT[f["mimeType"]]
+    text = drive.files().export(fileId=f["id"], mimeType=export_mime).execute().decode("utf-8")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if export_mime == "text/markdown":
+        text = clean_markdown(text)
+    owners = f.get("owners") or []
+    return Document(
+        id=Document.make_id(f["id"]),
+        title=f["name"],
+        path=path,
+        kind="transcript" if "transcript" in f["name"].lower() else kind,
+        author=owners[0].get("emailAddress") if owners else None,
+        modified_at=datetime.fromisoformat(f["modifiedTime"]),
+        text=text.strip(),
+        content_hash=Document.make_id(text),
+        url=f.get("webViewLink"),
+    )
+
+
+def _owned_files(drive) -> list[tuple[dict, str]]:
+    """Every Doc, Sheet and Slides file the account owns, with its folder path. Metadata only."""
     folders = {f["id"]: f for f in _list(drive, f"mimeType='{FOLDER}' and trashed=false")}
     mimes = " or ".join(f"mimeType='{m}'" for m in EXPORT)
-    for f in _list(drive, f"({mimes}) and trashed=false and 'me' in owners"):
-        path = "/".join([*_folder_path(folders, f), f["name"]])
-        if folder and not path.startswith(folder.rstrip("/") + "/"):
-            continue
-        export_mime, kind = EXPORT[f["mimeType"]]
-        text = drive.files().export(fileId=f["id"], mimeType=export_mime).execute().decode("utf-8")
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        if export_mime == "text/markdown":
-            text = clean_markdown(text)
-        owners = f.get("owners") or []
-        yield Document(
-            id=Document.make_id(f["id"]),
-            title=f["name"],
-            path=path,
-            kind="transcript" if "transcript" in f["name"].lower() else kind,
-            author=owners[0].get("emailAddress") if owners else None,
-            modified_at=datetime.fromisoformat(f["modifiedTime"]),
-            text=text.strip(),
-            content_hash=Document.make_id(text),
-            url=f.get("webViewLink"),
-        )
-    events = read_calendar(creds, calendar_months)
-    if events:
-        yield calendar_document(events)
+    files = _list(drive, f"({mimes}) and trashed=false and 'me' in owners")
+    return [(f, "/".join([*_folder_path(folders, f), f["name"]])) for f in files]
 
 
 def read_calendar(creds, months: int = 12) -> list[dict]:

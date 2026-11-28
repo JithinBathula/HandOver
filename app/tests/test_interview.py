@@ -1,7 +1,13 @@
 from pathlib import Path
 
-from handover.interview import advance_interview, answer_interview, check_written_answer, start_interview
-from handover.models import Gap, Knowledge, Leaver, Source
+from handover.interview import (
+    advance_interview,
+    answer_interview,
+    check_written_answer,
+    skip_interview_question,
+    start_interview,
+)
+from handover.models import Gap, InterviewChapter, InterviewState, Knowledge, Leaver, Source
 from handover.store import Store
 
 
@@ -82,6 +88,29 @@ def test_interview_asks_follow_up_then_captures_a_sufficient_answer(tmp_path: Pa
     assert gap.answer == "Ben should own the November launch because he manages the vendor relationship."
     assert state.status == "complete"
     assert len(state.turns) == 2
+
+
+def test_skipping_interview_question_drops_it_and_moves_to_the_next_open_question(tmp_path: Path):
+    store = _store(tmp_path)
+    source = store.gaps()[0].sources[0]
+    store.replace_gaps(store.gaps() + [
+        Gap(id="g-next", question="What remains to be done?", why_it_matters="The next owner needs a plan.",
+            sources=[source], knowledge_ids=["k-launch"], priority=4),
+    ])
+    store.save_interview(InterviewState(
+        status="in_progress",
+        phase="asking",
+        timeline=[InterviewChapter(id="chapter-1", title="The launch", narrative="", gap_ids=["g-owner", "g-next"])],
+        current_gap_id="g-owner",
+        current_question="Who should take over the launch?",
+    ))
+
+    state = skip_interview_question(store)
+
+    assert store.get_gap("g-owner").status == "dropped"
+    assert state.phase == "asking"
+    assert state.current_gap_id == "g-next"
+    assert state.current_question == "What remains to be done?"
 
 
 class RecordingGemini(FakeGemini):

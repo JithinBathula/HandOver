@@ -39,3 +39,5 @@ Captured from https://aibuildercup.com and the official T&C on 2026-09-26.
 | [decisions/log.md](decisions/log.md) | Log of decisions made |
 | [team/team.md](team/team.md) | Roster, roles and eligibility checks |
 | [demo/story.md](demo/story.md) | Start here to understand the demo: Maya, Ben, the Summit, the four secrets, and the agreed answers to use when testing or filming. The data itself is in Maya's Drive |
+| [deck/README.md](deck/README.md) | The process-flow, wireframe and architecture diagrams for the submission deck, and how to regenerate them |
+| [demo/video-script.md](demo/video-script.md) | The 3-minute demo video: scene-by-scene script, narration, overlays, style guide and filming prep |

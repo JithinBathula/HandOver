@@ -40,7 +40,7 @@ export function BenIntro({ leaver, knowledge, gaps, onOpen }: { leaver: Leaver; 
     {at === "Three ways" && <Scene
       eyebrow="What Ben gets"
       title={<>Three ways to get <em>answers.</em></>}
-      body={<>Pick one to start. They're tabs on Ben's page, so you can switch any time.</>}
+      body={<>Pick one to start. They're tabs on Ben's page. Afterwards, use “Viewing as” to switch to Karl and see his smaller share.</>}
       visual={<div className="ways">
         {WAYS.map((way, i) => <button key={way.tab} className="way" onClick={() => onOpen(way.tab)}>
           <span className="way-n">{String(i + 1).padStart(2, "0")}</span>

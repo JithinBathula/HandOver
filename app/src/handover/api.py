@@ -5,6 +5,7 @@ import base64
 import binascii
 import json
 import secrets
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -12,8 +13,15 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from handover.ask import AskAnswer, Turn, ask, ask_stream
-from handover.interview import advance_interview, answer_interview, check_written_answer, start_interview
+from handover.access import NoAccess, preview_shares, release, share_for
+from handover.ask import Turn, ask_stream
+from handover.interview import (
+    advance_interview,
+    answer_interview,
+    check_written_answer,
+    skip_interview_question,
+    start_interview,
+)
 from handover.llm.gemini import Gemini
 from handover.models import (
     Document,
@@ -24,14 +32,38 @@ from handover.models import (
     Knowledge,
     KnowledgeType,
     Leaver,
+    PlannedFile,
+    Recipient,
 )
-from handover.pipeline import sync
+from handover.pipeline import sync, today
+from handover.plan import accept_plan, draft_everything, draft_plan
 from handover.review_handover import review_handover
 from handover.sources import google_auth
 from handover.store import Store, open_store
 from handover.store import list_leavers as stored_leavers
 
-app = FastAPI(title="Handover", description="Knowledge handover for a departing teammate.")
+
+def stop_interrupted_work() -> None:
+    """Run when the server starts. A sync or a review runs in the background of one server process, so a restart
+    ends it. Say so in the record; otherwise the screen would wait forever for work that is no longer running."""
+    for leaver in stored_leavers():
+        store = open_store(leaver.id)
+        if leaver.sync.state == "running":
+            leaver.sync.state, leaver.sync.error = "error", "Reading was interrupted by a restart. Restart the handover."
+            store.save_leaver(leaver)
+        handover = store.handover()
+        if handover.status == "reviewing":
+            handover.status, handover.error = "error", "The review was interrupted by a restart. Submit again."
+            store.save_handover(handover)
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    stop_interrupted_work()
+    yield
+
+
+app = FastAPI(title="Handover", description="Knowledge handover for a departing teammate.", lifespan=_lifespan)
 
 
 # ---- leavers ----
@@ -43,6 +75,7 @@ class NewLeaver(BaseModel):
 
 class LeaverView(Leaver):
     connected: bool
+    today: str  # the date the app counts from: the story's date in the demo, otherwise the real one
     documents: int
     knowledge: int
     gaps: int
@@ -58,7 +91,7 @@ def _store(leaver_id: str) -> Store:
 
 def _view(store: Store) -> LeaverView:
     leaver = store.leaver()
-    return LeaverView(**leaver.model_dump(), connected=store.token() is not None, documents=len(store.documents()),
+    return LeaverView(**leaver.model_dump(), connected=store.token() is not None, today=today(), documents=len(store.documents()),
                       knowledge=len(store.knowledge()), gaps=len(store.gaps()), handover=store.handover())
 
 
@@ -107,15 +140,94 @@ def google_callback(state: str = "", code: str = "", error: str = "") -> str:
     return f"<p style='font:16px system-ui;margin:40px'>Connected {leaver.email} for {leaver.name}. You can close this tab.</p>"
 
 
-# ---- sync ----
-@app.post("/leavers/{leaver_id}/sync", status_code=202)
-def start_sync(leaver_id: str, background: BackgroundTasks) -> dict:
-    """Read Drive and Calendar, extract what changed, consolidate. Runs in the background; poll GET /leavers/{id}."""
+# ---- the sharing plan: who gets what, decided by the leaver before anything is read ----
+class RecipientView(BaseModel):
+    id: str
+    name: str
+    role: str
+
+
+class PlanView(BaseModel):
+    """The plan without the recipients' access keys."""
+
+    instruction: str
+    question: str | None
+    recipients: list[RecipientView]
+    files: list[PlannedFile]
+    accepted_at: datetime | None
+
+
+class Instruction(BaseModel):
+    instruction: str
+
+
+class AcceptedPlan(BaseModel):
+    shares: dict[str, list[str]]  # document id -> the recipient ids who get it
+
+
+@app.get("/leavers/{leaver_id}/plan", response_model=PlanView)
+def get_plan(leaver_id: str):
+    return _store(leaver_id).plan()
+
+
+@app.post("/leavers/{leaver_id}/plan/draft", response_model=PlanView)
+def draft_sharing_plan(leaver_id: str, body: Instruction):
+    """Gemini turns the leaver's words into a table of files and people. Only file names are listed; nothing is read."""
     store = _store(leaver_id)
     if not store.token():
         raise HTTPException(409, "Google account not connected")
+    if not body.instruction.strip():
+        raise HTTPException(400, "say who should get what first")
+    try:
+        return draft_plan(store, body.instruction)
+    except Exception as error:
+        raise HTTPException(502, f"Gemini could not draft the plan: {error}") from error
+
+
+@app.post("/leavers/{leaver_id}/plan/everything", response_model=PlanView)
+def draft_everything_plan(leaver_id: str):
+    """The short way: every file, in one share for everyone. Lists every file by name for the leaver to check."""
+    store = _store(leaver_id)
+    if not store.token():
+        raise HTTPException(409, "Google account not connected")
+    return draft_everything(store)
+
+
+@app.post("/leavers/{leaver_id}/plan/accept", response_model=PlanView, status_code=202)
+def accept_sharing_plan(leaver_id: str, body: AcceptedPlan, background: BackgroundTasks):
+    """The leaver accepts the table. Reading starts now, and only for the files in it."""
+    store = _store(leaver_id)
     if store.leaver().sync.state == "running":
         raise HTTPException(409, "sync already running")
+    try:
+        plan = accept_plan(store, body.shares)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    _mark_sync_started(store)
+    background.add_task(sync, store)
+    return plan
+
+
+def _mark_sync_started(store: Store) -> None:
+    """Record that a sync is running before the request returns, so the UI's next read already sees it."""
+    leaver = store.leaver()
+    leaver.sync.state, leaver.sync.step, leaver.sync.error = "running", "starting", None
+    leaver.sync.read, leaver.sync.reading = [], None  # the last sync's progress must not show as this one's
+    store.save_leaver(leaver)
+
+
+# ---- sync ----
+@app.post("/leavers/{leaver_id}/sync", status_code=202)
+def start_sync(leaver_id: str, background: BackgroundTasks) -> dict:
+    """Read the approved files, extract what changed, consolidate. Runs in the background; poll GET /leavers/{id}."""
+    store = _store(leaver_id)
+    if not store.token():
+        raise HTTPException(409, "Google account not connected")
+    if not store.plan().accepted_at:
+        raise HTTPException(409, "nothing may be read until the leaver accepts a sharing plan")
+    if store.leaver().sync.state == "running":
+        raise HTTPException(409, "sync already running")
+    _mark_sync_started(store)
     background.add_task(sync, store)
     return {"status": "started"}
 
@@ -148,12 +260,13 @@ def submit_handover(leaver_id: str, background: BackgroundTasks) -> HandoverStat
 
 @app.delete("/leavers/{leaver_id}/handover", response_model=HandoverState)
 def restart_handover(leaver_id: str) -> HandoverState:
-    """Delete the submission and answers so the leaver can restart from the original questions."""
+    """Start again from the top: the leaver says who gets what, then answers the original questions."""
     store = _store(leaver_id)
     if store.handover().status == "reviewing":
         raise HTTPException(409, "wait for the current review to finish before restarting")
 
     store.restart_handover()
+    store.reopen_plan()
     return HandoverState()
 
 
@@ -192,6 +305,14 @@ def begin_interview(leaver_id: str) -> InterviewState:
 @app.post("/leavers/{leaver_id}/interview/advance", response_model=InterviewState)
 def advance_interview_chapter(leaver_id: str) -> InterviewState:
     return advance_interview(_store(leaver_id))
+
+
+@app.post("/leavers/{leaver_id}/interview/skip", response_model=InterviewState)
+def skip_interview_chapter_question(leaver_id: str) -> InterviewState:
+    try:
+        return skip_interview_question(_store(leaver_id))
+    except RuntimeError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @app.post("/leavers/{leaver_id}/interview/answer", response_model=InterviewAnswerResponse)
@@ -300,35 +421,111 @@ def list_gaps(leaver_id: str, status: Literal["open", "answered", "dropped"] | N
     return sorted((g for g in gaps if not status or g.status == status), key=lambda g: -g.priority)
 
 
-# ---- the successor's assistant ----
+# ---- what each recipient sees ----
+# Every route below reads through share_for(), which is where the access rules live (access.py). In this demo the
+# recipient is named in the URL; a real deployment takes it from Google sign-in instead.
+class ShareView(BaseModel):
+    recipient: RecipientView
+    documents: list[DocumentView]
+    knowledge: list[Knowledge]
+    answers: list[Gap]
+    files_total: int
+    access_key: str  # for this person's own AI tools (the MCP server)
+
+
 class AskBody(BaseModel):
     question: str
     history: list[Turn] = []
-    successor: str | None = None
 
 
-@app.post("/leavers/{leaver_id}/ask", response_model=AskAnswer)
-def ask_question(leaver_id: str, body: AskBody) -> AskAnswer:
-    """The successor's chat: Gemini answers from the knowledge base only and cites the records it used."""
-    store = _store(leaver_id)
-    if not body.question.strip():
-        raise HTTPException(400, "ask a question first")
+def _share(leaver_id: str, recipient_id: str):
     try:
-        return ask(store, body.question, body.history, body.successor)
-    except Exception as error:
-        raise HTTPException(502, f"Gemini could not answer: {error}") from error
+        return share_for(_store(leaver_id), recipient_id)
+    except NoAccess as error:
+        raise HTTPException(403, str(error)) from error
 
 
-@app.post("/leavers/{leaver_id}/ask/stream")
-def ask_question_stream(leaver_id: str, body: AskBody) -> StreamingResponse:
-    """The chat's answer as it is written: one JSON object per line, text pieces first, then the sources."""
+@app.get("/leavers/{leaver_id}/recipients", response_model=list[RecipientView])
+def list_recipients(leaver_id: str) -> list[Recipient]:
+    """The people this handover is for. Names only: what each one may see is behind /shares."""
+    return _store(leaver_id).plan().recipients
+
+
+class SharePreview(BaseModel):
+    """What one recipient would get, as counts and ids, for the leaver's review."""
+
+    recipient: RecipientView
+    documents: int
+    knowledge: int
+    answers: int
+    answer_ids: list[str]
+
+
+class Hidden(BaseModel):
+    hidden: bool
+
+
+@app.get("/leavers/{leaver_id}/review", response_model=list[SharePreview])
+def review_shares(leaver_id: str) -> list[SharePreview]:
+    """For the leaver, before releasing: how much each person would get. Held-back items are in /knowledge and /gaps."""
+    return [SharePreview(recipient=RecipientView(**share.recipient.model_dump()), documents=len(share.documents),
+                         knowledge=len(share.knowledge), answers=len(share.answers), answer_ids=[g.id for g in share.answers])
+            for share in preview_shares(_store(leaver_id))]
+
+
+@app.put("/leavers/{leaver_id}/hidden/{item_id}")
+def set_hidden(leaver_id: str, item_id: str, body: Hidden) -> dict:
+    """The leaver holds one item back from everyone, or shares one that was held back. `item_id` is a knowledge
+    record or one of the leaver's answers. It takes effect on the next read, with no AI involved."""
     store = _store(leaver_id)
+    knowledge = store.knowledge()
+    item = next((k for k in knowledge if k.id == item_id), None)
+    if item:
+        item.hidden = body.hidden
+        store.replace_knowledge(knowledge)
+        return {"id": item_id, "hidden": body.hidden}
+    gap = store.get_gap(item_id)
+    if not gap:
+        raise HTTPException(404, "no such item")
+    gap.hidden = body.hidden
+    store.save_gap(gap)
+    return {"id": item_id, "hidden": body.hidden}
+
+
+@app.post("/leavers/{leaver_id}/release", response_model=HandoverState)
+def release_handover(leaver_id: str) -> HandoverState:
+    """The leaver approves the result. Only now can the recipients see their share."""
+    store = _store(leaver_id)
+    if store.handover().status != "complete":
+        raise HTTPException(409, "finish the final review before releasing the handover")
+    release(store)
+    return store.handover()
+
+
+@app.get("/leavers/{leaver_id}/shares/{recipient_id}", response_model=ShareView)
+def get_share(leaver_id: str, recipient_id: str) -> ShareView:
+    share = _share(leaver_id, recipient_id)
+    return ShareView(
+        recipient=RecipientView(**share.recipient.model_dump()),
+        documents=[DocumentView(**d.model_dump(mode="json")) for d in sorted(share.documents, key=lambda d: d.path)],
+        knowledge=sorted(share.knowledge, key=lambda k: -len(k.sources)),
+        answers=sorted(share.answers, key=lambda g: -g.priority),
+        files_total=share.files_total,
+        access_key=share.recipient.access_key,
+    )
+
+
+@app.post("/leavers/{leaver_id}/shares/{recipient_id}/ask/stream")
+def ask_question_stream(leaver_id: str, recipient_id: str, body: AskBody) -> StreamingResponse:
+    """The chat's answer as it is written: one JSON object per line, text pieces first, then the sources.
+    Gemini is given only this recipient's share."""
+    share = _share(leaver_id, recipient_id)
     if not body.question.strip():
         raise HTTPException(400, "ask a question first")
 
     def lines():
         try:
-            for event in ask_stream(store, body.question, body.history, body.successor):
+            for event in ask_stream(share, body.question, body.history):
                 yield json.dumps(event) + "\n"
         except Exception as error:
             yield json.dumps({"error": f"Gemini could not answer: {error}"}) + "\n"
@@ -352,6 +549,6 @@ def update_gap(leaver_id: str, gap_id: str, body: GapUpdate) -> Gap:
     store.save_gap(gap)
     handover = store.handover()
     if handover.status == "complete":
-        handover.status, handover.completed_at = "draft", None
+        handover.status, handover.completed_at, handover.released_at = "draft", None, None
         store.save_handover(handover)
     return gap

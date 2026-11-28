@@ -72,6 +72,24 @@ def connect(leaver_id: str) -> None:
 
 
 @app.command()
+def plan(leaver_id: str, instruction: str = typer.Argument(..., help="Who gets what, in plain words"),
+         accept: bool = typer.Option(False, help="Accept Gemini's table as it is")) -> None:
+    """Draft the sharing plan from the leaver's words and print the table. Same as the plan step in the UI."""
+    from handover.plan import accept_plan, draft_plan
+
+    store = _store(leaver_id)
+    drafted = draft_plan(store, instruction)
+    names = {r.id: r.name for r in drafted.recipients}
+    for f in drafted.files:
+        rprint(f"  {f.path:<60} {', '.join(names[r] for r in f.recipient_ids) or '[dim]not read[/dim]'}")
+    if drafted.question:
+        rprint(f"[yellow]Gemini asks: {drafted.question}[/yellow]")
+    if accept:
+        accept_plan(store, {f.document_id: f.recipient_ids for f in drafted.files})
+        rprint("[green]accepted[/green]")
+
+
+@app.command()
 def sync(leaver_id: str) -> None:
     """Read Drive and Calendar, extract what changed, consolidate, audit the gaps. Same as POST /leavers/{id}/sync."""
     from handover.pipeline import sync as run_sync
@@ -92,7 +110,7 @@ def ingest(leaver_id: str, path: Path = typer.Option(None, exists=True, help="Re
     else:
         from handover.sources.google_drive import read_drive
 
-        docs = read_drive(store)
+        docs = read_drive(store, only={f.document_id for f in store.plan().files})
     changed, unchanged = run_ingest(store, docs, log=rprint)
     rprint(f"[green]{changed} documents changed, {unchanged} unchanged[/green]")
 

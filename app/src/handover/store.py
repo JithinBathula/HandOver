@@ -9,13 +9,26 @@ the STORE setting:
 Use open_store() and list_leavers() rather than constructing a backend directly."""
 
 import json
+import tempfile
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from handover.config import settings
-from handover.models import Document, Gap, HandoverState, InterviewState, Knowledge, Leaver, RawGap, RawKnowledge
+from handover.models import (
+    Document,
+    Gap,
+    HandoverState,
+    InterviewState,
+    Knowledge,
+    Leaver,
+    RawGap,
+    RawKnowledge,
+    SharingPlan,
+)
 
 COLLECTIONS = ["documents", "raw_knowledge", "raw_gaps", "knowledge", "gaps"]
 
@@ -27,6 +40,9 @@ def open_store(leaver_id: str) -> "Store":
 
 def list_leavers() -> list[Leaver]:
     return FirestoreStore.list_leavers() if settings().store == "firestore" else Store.list_leavers()
+
+
+_file_lock = threading.RLock()  # serialize JSON-file reads and writes, including atomic replacement
 
 
 class Store:
@@ -55,6 +71,21 @@ class Store:
 
     def save_token(self, token: dict) -> None:
         self._put("google-token", token)
+
+    # ---- the sharing plan, and each recipient's own knowledge ----
+    def plan(self) -> SharingPlan:
+        d = self._get("plan")
+        return SharingPlan.model_validate(d) if d else SharingPlan()
+
+    def save_plan(self, plan: SharingPlan) -> None:
+        self._put("plan", plan.model_dump(mode="json"))
+
+    def shared_knowledge(self, recipient_id: str) -> list[Knowledge]:
+        """The knowledge built for one recipient from only the files they were given."""
+        return [Knowledge.model_validate(d) for d in self._read(f"shared-{recipient_id}").values()]
+
+    def save_shared_knowledge(self, recipient_id: str, items: list[Knowledge]) -> None:
+        self._write(f"shared-{recipient_id}", {k.id: k.model_dump(mode="json") for k in items})
 
     # ---- submitted handover ----
     def handover(self) -> HandoverState:
@@ -95,6 +126,13 @@ class Store:
         self.delete_handover()
         self.delete_interview()
 
+    def reopen_plan(self) -> None:
+        """The leaver decides again who gets what. The people keep their access keys; nothing is read or shared
+        until the new plan is accepted and released."""
+        plan = self.plan()
+        plan.instruction, plan.question, plan.accepted_at = "", None, None
+        self.save_plan(plan)
+
     # ---- documents ----
     def documents(self) -> list[Document]:
         """Every stored document."""
@@ -108,6 +146,13 @@ class Store:
     def save_document(self, doc: Document) -> None:
         """Insert or replace a document, keyed by its id."""
         self._upsert("documents", doc)
+
+    def remove_document(self, document_id: str) -> None:
+        """Forget a document and everything extracted from it."""
+        self.replace_for_document(document_id, [], [])
+        documents = self._read("documents")
+        documents.pop(document_id, None)
+        self._write("documents", documents)
 
     # ---- raw layer: what each document said ----
     def raw_knowledge(self) -> list[RawKnowledge]:
@@ -153,23 +198,40 @@ class Store:
 
     def copy_to(self, other: "Store") -> None:
         """Copy everything this leaver has into another store, such as local files into Firestore."""
-        for name in ("leaver", "google-token", "handover", "interview"):
+        for name in ("leaver", "google-token", "handover", "interview", "plan"):
             if (d := self._get(name)) is not None:
                 other._put(name, d)
-        for collection in COLLECTIONS:
+        shared = [f"shared-{r.id}" for r in self.plan().recipients]
+        for collection in COLLECTIONS + shared:
             other._write(collection, self._read(collection))
 
     # ---- primitives: single records (leaver, google-token, handover, interview) and whole collections ----
     def _get(self, name: str) -> dict | None:
         """One JSON file, such as leaver.json. None if it is missing."""
-        p = self.dir / f"{name}.json"
-        return json.loads(p.read_text()) if p.exists() else None
+        with _file_lock:
+            p = self.dir / f"{name}.json"
+            return json.loads(p.read_text()) if p.exists() else None
 
     def _put(self, name: str, data: dict) -> None:
-        p = self.dir / f"{name}.json"
-        p.write_text(json.dumps(data, indent=1))
-        if name == "google-token":
-            p.chmod(0o600)
+        # Write a new file and swap it in, so someone reading at the same moment never sees a half-written file
+        with _file_lock:
+            p = self.dir / f"{name}.json"
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.dir, prefix=f".{name}.", suffix=".new", delete=False) as file:
+                file.write(json.dumps(data, indent=1))
+                new = Path(file.name)
+            try:
+                if name == "google-token":
+                    new.chmod(0o600)
+                for attempt in range(5):
+                    try:
+                        new.replace(p)
+                        break
+                    except PermissionError:
+                        if attempt == 4:
+                            raise
+                        time.sleep(0.01 * (attempt + 1))
+            finally:
+                new.unlink(missing_ok=True)
 
     def _delete(self, name: str) -> None:
         (self.dir / f"{name}.json").unlink(missing_ok=True)
@@ -183,11 +245,13 @@ class Store:
         self._put(collection, data)
 
     def _upsert(self, collection: str, item: BaseModel) -> None:
-        """Insert or replace one record, keyed by its id."""
-        data = self._read(collection)
-        d = item.model_dump(mode="json")
-        data[d["id"]] = d
-        self._write(collection, data)
+        """Insert or replace one record, keyed by its id. One at a time: a collection is one file, so two saves
+        at once would overwrite each other."""
+        with _file_lock:
+            data = self._read(collection)
+            d = item.model_dump(mode="json")
+            data[d["id"]] = d
+            self._write(collection, data)
 
 
 @lru_cache

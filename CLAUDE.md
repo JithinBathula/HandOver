@@ -27,6 +27,7 @@ Breaking any of these gets the entry disqualified or makes it ineligible. Check 
 | Oct 11 | Registration and team formation close, per the website |
 | **Oct 18** | **Prototype submission deadline** |
 | Nov 7 | Finalists announced |
+| **Dec 2** | **Final submission for the finale, 11:59 PM IST**: deck, 3 to 4 minute video, deployed link, repo, description |
 | Dec 4 | Grand Finale / Demo Day in Singapore |
 
 Full timeline: [docs/hackathon/timeline.md](docs/hackathon/timeline.md)
@@ -34,6 +35,8 @@ Full timeline: [docs/hackathon/timeline.md](docs/hackathon/timeline.md)
 ## Judging weights (use these to prioritize)
 
 Technical Merit & Gen AI **40%** · Problem Alignment & Impact **25%** · Innovation **25%** · UX **10%**
+
+The finale uses a different split: Technical Merit & Gen AI **30** · Problem Alignment & Impact **25** · Innovation **20** · UX **15** · Pitch Quality **10**. → [docs/hackathon/finale-guide.md](docs/hackathon/finale-guide.md)
 
 Gen AI has to do the real work of solving the problem. A thin chatbot wrapper will score poorly. → [docs/strategy/scoring-playbook.md](docs/strategy/scoring-playbook.md)
 

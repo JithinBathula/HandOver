@@ -23,6 +23,13 @@ Return:
 reason, a rule with no reason, an open item with no owner after they leave, a contradiction, or an \
 important thing that is named but never explained.
 
+Personal items: set `personal` to true when an item is about {leaver}'s private life and not the work being handed \
+over: health or medical appointments, family, their own pay or finances, their job search, their reasons for \
+leaving. When the document clearly contains something like this, still extract it, one item for each separate \
+thing (type background, kind thing), with `personal` true, so that it can be held back from the successor. Never \
+mix personal and work facts in one item. Everything about the work is `personal` false. Never raise a gap about a \
+personal item.
+
 Rules:
 - Only what matters for continuity. Skip trivia and boilerplate. At most {max_items} items and {max_gaps} gaps.
 - `why` is the reason the document gives. If the document gives no reason, leave `why` null and consider \
