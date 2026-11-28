@@ -31,6 +31,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [editingPlan, setEditingPlan] = useState(false);  // the leaver went back from the list to change their words
+  const [questionsStarted, setQuestionsStarted] = useState(false);
   // While files are read, the page ticks them off one at a time, even when the server finishes several at once
   // (files that did not change need no re-reading). It never shows more than the server has really read.
   const syncing = leaver.sync.state === "running";
@@ -100,22 +101,28 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
 
   // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do.
   // Three screens, one thing on each: say who it is for, check the list, watch the files being read.
-  if (!plan.accepted_at || syncing || watching || leaver.sync.state === "error") {
+  if (!plan.accepted_at || syncing || watching || leaver.sync.state === "error" || !questionsStarted) {
     const total = plan.files.length;
     const files = `${total} ${total === 1 ? "file" : "files"}`;
     const read = Math.min(ticked, readSoFar);
     const stage = plan.accepted_at ? "reading" : plan.instruction && total > 0 && !editingPlan ? "check" : "words";
+    const readingDone = leaver.sync.state === "done" && !leaver.sync.error;
     return (
       <Shell
         person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
-        items={[{ id: "plan", label: "Who gets what" }, { id: "questions", label: "Questions", disabled: true }, { id: "release", label: "Release", disabled: true }]} active="plan" onSelect={() => {}} onBack={onBack}
+        items={[
+          { id: "plan", label: "Who gets what", icon: "⌁" },
+          { id: "written", label: "Written questions", icon: "✎", disabled: true },
+          { id: "interview", label: "Talk with Ari", icon: "◉", pill: "New", disabled: true },
+          { id: "release", label: "Release", disabled: true },
+        ]} active="plan" onSelect={() => {}} onBack={onBack}
         foot={stage === "reading"
-          ? <><span className="status-dot" /> Reading {read} of {files}<br /><small>Only the files you accepted</small></>
+          ? <><span className="status-dot" /> {readingDone ? "Files read" : `Reading ${read} of ${files}`}<br /><small>{readingDone ? "Ready for your questions" : "Only the files you accepted"}</small></>
           : <><span className="status-dot" /> Nothing read yet<br /><small>You decide what is opened</small></>}
         breadcrumb={`${first}'s workspace / Who gets what`}
-        title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : null}
+        title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : readingDone ? "Your files are ready." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : null}
       >
-        <div className={"leaver-page" + (stage === "words" ? " centered" : "")}><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
+        <div className={"leaver-page" + (stage === "words" ? " centered" : "")}><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onNext={() => { setMode("written"); setQuestionsStarted(true); }} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
       </Shell>
     );
   }
@@ -137,37 +144,36 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     : status === "complete" ? (leaver.handover.released_at ? null : "Check and release.")  // released: its own heading, in the middle
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
+    if (id === "interview") { setMode("interview"); return; }
     setMode("written");
     setStep(id === "release" ? steps.length : firstOpen === -1 ? 0 : firstOpen);
   };
   const label = (g: Gap, i: number) => following && followUps.includes(g)
     ? `Follow-up ${followUps.indexOf(g) + 1} of ${followUps.length}` : `Question ${i + 1} of ${steps.length}`;
-  // Submit sits beside the question circles. Until every question is answered it is off, and says which are missing.
+  // Only show submission once every question in the current check has been resolved.
   const missing = shown.filter((g) => g.status === "open").map((g) => shown.indexOf(g) + 1);
   const missingText = missing.length === 0 ? null
     : `${following ? "Follow-up" : "Question"}${missing.length === 1 ? "" : "s"} ${missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`} still ${missing.length === 1 ? "needs" : "need"} an answer`;
-  const demoHelp = fillable.length > 0 && <button className="btn" disabled={filling} onClick={fillAll}>{filling ? "Saving answers…" : fillable.length === 1 ? "Fill in the last answer" : "Fill in all answers"}</button>;
+  const demoHelp = fillable.length > 0 && <button className="btn fill-all-btn" disabled={filling} onClick={fillAll}>{filling ? "Saving answers…" : fillable.length === 1 ? "Fill in the last answer" : "Fill in all answers"}</button>;
+  const canSubmit = shown.length > 0 && missingText === null && !ended;
 
   return (
     <Shell
       person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
       items={[
-        { id: "plan", label: "Who gets what", done: true, disabled: true },
-        { id: "questions", label: "Questions", count: open.length, done: status === "complete" },
+        { id: "plan", label: "Who gets what", icon: "⌁", done: true, disabled: true },
+        { id: "written", label: "Written questions", icon: "✎", count: open.length, done: status === "complete" && mode === "written" },
+        { id: "interview", label: "Talk with Ari", icon: "◉", pill: "New" },
         { id: "release", label: "Release", disabled: status !== "complete" },
       ]}
-      active={atRelease ? "release" : "questions"} onSelect={goTo} onBack={onBack}
+      active={atRelease ? "release" : mode === "interview" ? "interview" : "written"} onSelect={goTo} onBack={onBack}
       className={mode === "written" ? "written-workspace" : undefined}
       foot={<><span className="status-dot" /> Synced from Drive<br /><small>{leaver.documents} documents read</small></>}
-      breadcrumb={`${first}'s workspace / ${atRelease ? "Release" : "Questions"}`}
+      breadcrumb={`${first}'s workspace / ${atRelease ? "Release" : mode === "interview" ? "Talk with Ari" : "Written questions"}`}
       title={title}
       sub={mode === "interview" ? "Talk it through with Ari" : undefined}
       actions={<>
         <button className="restart-link" onClick={() => setRestartOpen((open) => !open)}>Restart handover</button>
-        {!atRelease && <div className="mode-toggle" role="tablist" aria-label="How to answer">
-          <button role="tab" aria-selected={mode === "written"} className={mode === "written" ? "on" : ""} onClick={() => setMode("written")}>Write</button>
-          <button role="tab" aria-selected={mode === "interview"} className={mode === "interview" ? "on" : ""} onClick={() => setMode("interview")}>Talk with Ari</button>
-        </div>}
       </>}
     >
     <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""} ${atRelease && leaver.handover.released_at ? "centered" : ""}`}>
@@ -182,9 +188,8 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       {!atRelease && status !== "reviewing" && <div className="stepper" role="tablist" aria-label="Questions">
         {following && <><button className="answered-pill" onClick={() => setStep(steps.length)}>✓ {answeredBefore} answered</button><span className="stepper-label">Follow-ups</span></>}
         {shown.map((g, n) => { const i = steps.indexOf(g); return <button key={g.id} role="tab" aria-selected={i === current} aria-label={label(g, i)} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : n + 1}</button>; })}
-        {!ended && <span className="submit-wrap" data-tip={missingText ?? undefined} tabIndex={missingText ? 0 : undefined}>
-          <button className="btn primary" disabled={!!missingText || submitting} aria-describedby={missingText ? "submit-why" : undefined} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"} →</button>
-          {missingText && <span id="submit-why" className="sr-only">{missingText}</span>}
+        {canSubmit && <span className="submit-wrap">
+          <button className="btn primary submit-handover" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit handover"} →</button>
         </span>}
       </div>}
       {(fillError || submitError || (!ended && leaver.handover.error)) && <span className="form-error">{fillError || submitError || leaver.handover.error}</span>}
