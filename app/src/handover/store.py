@@ -210,10 +210,13 @@ class Store:
         return json.loads(p.read_text()) if p.exists() else None
 
     def _put(self, name: str, data: dict) -> None:
+        # Write a new file and swap it in, so someone reading at the same moment never sees a half-written file
         p = self.dir / f"{name}.json"
-        p.write_text(json.dumps(data, indent=1))
+        new = self.dir / f"{name}.json.new"
+        new.write_text(json.dumps(data, indent=1))
         if name == "google-token":
-            p.chmod(0o600)
+            new.chmod(0o600)
+        new.replace(p)
 
     def _delete(self, name: str) -> None:
         (self.dir / f"{name}.json").unlink(missing_ok=True)
