@@ -128,6 +128,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const title = mode === "interview" ? "Offboarding interview"
     : following ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.`
     : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
+    : status === "reviewing" ? "Checking your answers."
     : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
@@ -172,7 +173,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       </div>}
       {mode === "interview" ? <VideoInterview leaver={leaver} gaps={gaps} knowledge={knowledge} docs={docs} onRefresh={onRefresh} onSubmit={onSubmit} onOpenSuccessor={onOpenSuccessor} onReview={() => { setMode("written"); setStep(steps.length); }} /> : <>
       {following && <p className="q-lede">Gemini read your {answeredBefore} answers together. {count(open.length, "thing")} would still leave {names} guessing.</p>}
-      {!atRelease && <div className="stepper" role="tablist" aria-label="Questions">
+      {!atRelease && status !== "reviewing" && <div className="stepper" role="tablist" aria-label="Questions">
         {following && <><button className="answered-pill" onClick={() => setStep(steps.length)}>✓ {answeredBefore} answered</button><span className="stepper-label">Follow-ups</span></>}
         {shown.map((g, n) => { const i = steps.indexOf(g); return <button key={g.id} role="tab" aria-selected={i === current} aria-label={label(g, i)} className={`${g.status === "answered" ? "done" : ""} ${i === current ? "on" : ""}`} onClick={() => setStep(i)}>{g.status === "answered" ? "✓" : n + 1}</button>; })}
         {!ended && <span className="submit-wrap" data-tip={missingText ?? undefined} tabIndex={missingText ? 0 : undefined}>
@@ -184,8 +185,8 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       {current < steps.length
         ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))} />
+        : status === "reviewing" ? <Checking names={names} />
         : <>
-          {open.length === 0 && status === "reviewing" && <div className="submit-panel reviewing"><span className="spinner" /><div><h2>Reviewing your handover</h2><p>Gemini is checking all your answers together for anything important that is still missing.</p></div></div>}
           {open.length === 0 && status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
@@ -199,6 +200,25 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       </>}
     </div>
     </Shell>
+  );
+}
+
+/** While the final check runs. It is one Gemini call, so there is no count to show: the bar only says it is working,
+ *  and the list says what is being checked. */
+function Checking({ names }: { names: string }) {
+  return (
+    <div className="plan">
+      <div className="plan-card reading">
+        <div className="reading-head"><b>Final check</b><span>Gemini is reading all your answers together</span></div>
+        <div className="reading-bar working"><i /></div>
+        <div className="checking-list">
+          <div><i />Is every answer clear enough to act on?</div>
+          <div><i />Does any answer contradict your files?</div>
+          <div><i />Does an answer mention something new without explaining it?</div>
+        </div>
+      </div>
+      <p className="plan-next">Next: any follow-up questions, then you approve what {names} {names.includes(" and ") ? "get" : "gets"}.</p>
+    </div>
   );
 }
 

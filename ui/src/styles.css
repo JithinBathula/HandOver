@@ -1016,3 +1016,10 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 .submit-wrap[data-tip]:hover::after, .submit-wrap[data-tip]:focus::after { content: attr(data-tip); position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; white-space: nowrap; padding: 7px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--text); font-size: 12px; font-weight: 500; box-shadow: 0 8px 24px -8px rgba(0,0,0,0.7); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .stepper .submit-wrap .btn.primary:hover { color: var(--bg); border-color: #f0c15f; background: #f0c15f; }
+
+/* The final check is running: a bar that keeps moving, and what is being checked */
+.reading-bar.working { overflow: hidden; }
+.reading-bar.working i { width: 30%; animation: working 1.4s ease-in-out infinite; }
+@keyframes working { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.checking-list div { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-weight: 500; }
+.checking-list i { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--accent); border-right-color: transparent; animation: spin 0.8s linear infinite; }
