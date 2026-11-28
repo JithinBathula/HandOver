@@ -107,9 +107,9 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
           ? <><span className="status-dot" /> Reading {read} of {files}<br /><small>Only the files you accepted</small></>
           : <><span className="status-dot" /> Nothing read yet<br /><small>You decide what is opened</small></>}
         breadcrumb={`${first}'s workspace / Who gets what`}
-        title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : "Who is this handover for?"}
+        title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : null}
       >
-        <div className="leaver-page"><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
+        <div className={"leaver-page" + (stage === "words" ? " centered" : "")}><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
       </Shell>
     );
   }

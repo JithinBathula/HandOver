@@ -44,7 +44,8 @@ export function Plan({ leaver, plan, stage, ticked, onEdit, onChanged }: Props) 
   if (stage === "reading") return <Reading leaver={leaver} files={plan.files} ticked={ticked} />;
 
   if (stage === "words") return (
-    <div className="plan">
+    <div className="plan words">
+      <h1>Who is this handover for?</h1>
       <div className="composer plan-words">
         <textarea autoFocus aria-label="Who gets what" placeholder="Say it in your own words. For example: Ben takes over the Summit, so he gets everything in the Summit 2027 folder. Karl only needs the budget." value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} />
         <div className="composer-bar">

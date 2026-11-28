@@ -903,6 +903,10 @@ details.evidence summary { cursor: pointer; color: var(--dim); font-size: 12px; 
 
 /* The sharing plan, screen 1: the leaver's own words */
 .plan { max-width: 1130px; }
+/* The question and its box sit in the middle of the page, a little above centre */
+.leaver-page.centered { display: flex; flex-direction: column; justify-content: center; padding-bottom: 16vh; }
+.plan.words { width: 100%; max-width: 860px; margin: 0 auto; }
+.plan.words h1 { text-align: center; }
 .plan-words { background: var(--panel); }
 .plan-words textarea { min-height: 150px; padding: 22px 24px; font-size: 17px; }
 .plan-words .composer-bar { padding: 10px 12px 10px 20px; }
