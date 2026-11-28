@@ -37,43 +37,46 @@ export function Review({ leaver, knowledge, gaps, onChanged, onRelease, onOpenSu
   const setHidden = (id: string, hidden: boolean) => run(id, () => api.setHidden(leaver.id, id, hidden));
 
   return (
-    <div className="review">
-      <div className={"submit-panel" + (released ? " complete" : "")}>
-        {released && <span className="complete-mark">✓</span>}
-        <div>
-          <span className="eyebrow">{released ? "Released" : "Your approval"}</span>
-          <h2>{released ? "Handover released" : "Nothing has been shared yet."}</h2>
-          <p>{released
-            ? `${names} can now see what you shared with them, and nothing else. You can still hold an item back below.`
-            : `Your answers passed the final review. Check what each person gets and what is held back. ${names} see nothing until you approve.`}</p>
-          {error && <span className="form-error">{error}</span>}
+    <div className="plan">
+      <div className="plan-card">
+        <table className="plan-table release-people">
+          <thead><tr><th>Who gets what</th><th>Files</th><th>Items</th><th>Your answers</th></tr></thead>
+          <tbody>
+            {previews.map((p) => <tr key={p.recipient.id}>
+              <td>{p.recipient.name}<span>{p.recipient.role}</span></td><td>{p.documents}</td><td>{p.knowledge}</td><td>{p.answers}</td>
+            </tr>)}
+          </tbody>
+        </table>
+
+        <div className="release-head">Held back from everyone <span className="count">{held.length}</span></div>
+        {held.length === 0 && <p className="release-empty">Nothing is held back.</p>}
+        {held.map((r) => <Row key={r.id} row={r} tag={r.personal ? "Personal · flagged by Gemini" : `Held back by you · ${r.kind}`} action="Share" busy={busy !== null} onClick={() => setHidden(r.id, false)} />)}
+
+        <details className="release-all">
+          <summary>See all {shared.length} items that will be shared <i>›</i></summary>
+          {shared.map((r) => <Row key={r.id} row={r} tag={r.kind} action="Hold back" busy={busy !== null} onClick={() => setHidden(r.id, true)} />)}
+        </details>
+
+        <div className={"plan-foot" + (released ? " released" : "")}>
+          <span>{error ? <span className="form-error">{error}</span> : released ? `✓ Released. ${names} can open ${previews.length > 1 ? "their share" : "it"}, and nothing else.` : "Nothing is shared until you approve."}</span>
+          {released
+            ? <button className="btn primary" onClick={onOpenSuccessor}>See what {previews.length > 1 ? "each person" : names} gets →</button>
+            : <button className="btn primary" disabled={busy !== null} onClick={() => run("release", onRelease)}>{busy === "release" ? "Releasing…" : "Approve and release"} →</button>}
         </div>
-        {released
-          ? <button className="btn primary submit-btn" onClick={onOpenSuccessor}>See what {previews.length > 1 ? "each person" : names} gets<i>→</i></button>
-          : <button className="btn primary submit-btn" disabled={busy !== null} onClick={() => run("release", onRelease)}>{busy === "release" ? "Releasing…" : `Approve and release to ${names}`}<i>→</i></button>}
       </div>
+    </div>
+  );
+}
 
-      <div className="review-people">
-        {previews.map((p) => <div className="review-person" key={p.recipient.id}>
-          <b>{p.recipient.name}</b><small>{p.recipient.role}</small>
-          <span>{p.documents} {p.documents === 1 ? "file" : "files"} · {p.knowledge} items · {p.answers} of your answers</span>
-        </div>)}
-      </div>
+interface RowData { id: string; kind: string; title: string; text: string; hidden: boolean; personal: boolean }
 
-      <div className="section">Held back from everyone <span className="count">{held.length}</span></div>
-      {held.length === 0 && <p className="review-empty">Nothing is held back.</p>}
-      {held.map((r) => <div className="review-row held" key={r.id}>
-        <div><small>{r.personal ? "Personal · flagged by Gemini" : `Held back by you · ${r.kind}`}</small><b>{r.title}</b><p>{r.text}</p></div>
-        <button className="btn" disabled={busy !== null} onClick={() => setHidden(r.id, false)}>Share after all</button>
-      </div>)}
-
-      <details className="review-all">
-        <summary>Everything that will be shared <span className="count">{shared.length}</span></summary>
-        {shared.map((r) => <div className="review-row" key={r.id}>
-          <div><small>{r.kind}</small><b>{r.title}</b><p>{r.text}</p></div>
-          <button className="btn" disabled={busy !== null} onClick={() => setHidden(r.id, true)}>Hold back</button>
-        </div>)}
-      </details>
+/** One thing that can be held back or shared. A click on the title shows the full text. */
+function Row({ row, tag, action, busy, onClick }: { row: RowData; tag: string; action: string; busy: boolean; onClick: () => void }) {
+  return (
+    <div className={"release-row" + (row.hidden ? " held" : "")}>
+      <details><summary>{row.title}</summary><p>{row.text}</p></details>
+      <small>{tag}</small>
+      <button className="btn" disabled={busy} onClick={onClick}>{action}</button>
     </div>
   );
 }

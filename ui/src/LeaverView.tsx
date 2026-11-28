@@ -158,10 +158,10 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
       sub={mode === "interview" ? "Talk it through with Ari" : undefined}
       actions={<>
         <button className="restart-link" onClick={() => setRestartOpen((open) => !open)}>Restart handover</button>
-        <div className="mode-toggle" role="tablist" aria-label="How to answer">
+        {!atRelease && <div className="mode-toggle" role="tablist" aria-label="How to answer">
           <button role="tab" aria-selected={mode === "written"} className={mode === "written" ? "on" : ""} onClick={() => setMode("written")}>Write</button>
           <button role="tab" aria-selected={mode === "interview"} className={mode === "interview" ? "on" : ""} onClick={() => setMode("interview")}>Talk with Ari</button>
-        </div>
+        </div>}
       </>}
     >
     <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""}`}>
@@ -186,8 +186,8 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))} />
         : status === "reviewing" ? <Checking names={names} />
+        : status === "complete" && open.length === 0 ? <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />
         : <>
-          {open.length === 0 && status === "complete" && <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />}
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
             {steps.filter((g) => g.status === "answered").map((g) => <div className="saved-answer" key={g.id}><b>{g.question}</b><p>{g.answer}</p></div>)}
