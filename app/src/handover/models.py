@@ -18,6 +18,8 @@ class SyncState(BaseModel):
 
     state: Literal["idle", "running", "done", "error"] = "idle"
     step: str | None = None
+    read: list[str] = Field(default_factory=list)  # ids of the documents read so far in this sync
+    reading: str | None = None  # the document being read right now
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error: str | None = None

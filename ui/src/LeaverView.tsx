@@ -30,6 +30,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const [restartText, setRestartText] = useState("");
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
+  const [editingPlan, setEditingPlan] = useState(false);  // the leaver went back from the list to change their words
   const [filling, setFilling] = useState(false);
   const [fillError, setFillError] = useState<string | null>(null);
   // One question at a time. In demo mode the questions answered for the visitor come first, then the ones they
@@ -77,18 +78,27 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     finally { setRestarting(false); }
   };
 
-  // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do
-  if (!plan.accepted_at || leaver.sync.state === "running" || leaver.sync.state === "error") return (
-    <Shell
-      person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
-      items={[{ id: "plan", label: "Who gets what", icon: "⚑" }]} active="plan" onSelect={() => {}} onBack={onBack}
-      foot={<><span className="status-dot" /> {plan.accepted_at ? "Reading approved files" : "Nothing read yet"}<br /><small>You decide what is opened</small></>}
-      breadcrumb={`${first}'s workspace / Who gets what`}
-      title={`Hi ${first}. You decide what is shared.`}
-    >
-      <div className="leaver-page"><Plan leaver={leaver} plan={plan} onChanged={onRefresh} /></div>
-    </Shell>
-  );
+  // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do.
+  // Three screens, one thing on each: say who it is for, check the list, watch the files being read.
+  if (!plan.accepted_at || leaver.sync.state === "running" || leaver.sync.state === "error") {
+    const total = plan.files.length;
+    const files = `${total} ${total === 1 ? "file" : "files"}`;
+    const read = plan.files.filter((f) => leaver.sync.read.includes(f.document_id)).length;
+    const stage = plan.accepted_at ? "reading" : plan.instruction && total > 0 && !editingPlan ? "check" : "words";
+    return (
+      <Shell
+        person={{ initial: first[0], name: leaver.name, role: "Handing over" }}
+        items={[{ id: "plan", label: "Who gets what", icon: "⚑" }]} active="plan" onSelect={() => {}} onBack={onBack}
+        foot={stage === "reading"
+          ? <><span className="status-dot" /> Reading {read} of {files}<br /><small>Only the files you accepted</small></>
+          : <><span className="status-dot" /> Nothing read yet<br /><small>You decide what is opened</small></>}
+        breadcrumb={`${first}'s workspace / Who gets what`}
+        title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : "Who is this handover for?"}
+      >
+        <div className="leaver-page"><Plan leaver={leaver} plan={plan} stage={stage} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
+      </Shell>
+    );
+  }
 
   const modes = [
     { id: "written", label: "Written questions", icon: "✎" },

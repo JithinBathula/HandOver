@@ -37,7 +37,10 @@ def extract(store: Store, leaver: Leaver, gemini: Gemini, force: bool = False, l
     """Agent 1 over every document not yet extracted (or all, with force). Returns how many ran."""
     todo = sorted((d for d in store.documents() if force or not d.extracted), key=lambda d: d.path)
     for i, doc in enumerate(todo, 1):
+        leaver.sync.reading = doc.id  # shown on the leaver's page while it runs
+        store.save_leaver(leaver)
         r = extract_document(doc, gemini, store, leaver.name, leaver.role, today(), leaver.last_day)
+        leaver.sync.read.append(doc.id)
         log(f"  [{i}/{len(todo)}] {doc.path}: {len(r.items)} items, {len(r.gaps)} gaps")
     return len(todo)
 
@@ -68,6 +71,7 @@ def sync(store: Store, log: Log = print) -> None:
         log(f"[{name}]")
 
     leaver.sync.state, leaver.sync.started_at, leaver.sync.finished_at, leaver.sync.error = "running", datetime.now(UTC), None, None
+    leaver.sync.read, leaver.sync.reading = [], None
     try:
         plan = store.plan()
         if not plan.accepted_at:
@@ -80,6 +84,7 @@ def sync(store: Store, log: Log = print) -> None:
         for doc in removed:
             store.remove_document(doc.id)
         log(f"  {changed} documents changed, {unchanged} unchanged, {len(removed)} no longer shared")
+        leaver.sync.read = [d.id for d in store.documents() if d.extracted]  # unchanged since the last sync
         step("extracting")
         ran = extract(store, leaver, gemini, log=log)
         if ran or removed:
@@ -97,5 +102,5 @@ def sync(store: Store, log: Log = print) -> None:
         leaver.sync.state, leaver.sync.error = "error", str(e)
         log(f"[error] {e}")
     finally:
-        leaver.sync.step, leaver.sync.finished_at = None, datetime.now(UTC)
+        leaver.sync.step, leaver.sync.reading, leaver.sync.finished_at = None, None, datetime.now(UTC)
         store.save_leaver(leaver)

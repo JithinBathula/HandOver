@@ -1,93 +1,131 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { PLAN_EXAMPLE } from "./story";
-import type { Leaver, SharingPlan } from "./types";
+import type { Leaver, PlannedFile, SharingPlan } from "./types";
 
-/** The first thing the leaver does: say who the handover is for, check the table of files, and accept it.
- *  Nothing in their Drive is opened before they accept, and only the files in the table are opened after. */
-export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: SharingPlan; onChanged: () => Promise<void> }) {
-  // Two ways to start: extract everything for everyone, or the leaver says who gets what in their own words
-  const everythingPlan = plan.instruction === "Extract everything.";
-  const [way, setWay] = useState<"everything" | "own-words" | null>(plan.instruction ? (everythingPlan ? "everything" : "own-words") : null);
-  const [text, setText] = useState(everythingPlan ? "" : plan.instruction);
-  // The table as the leaver sees it: file id -> the people who get it. Starts as Gemini's draft; a click changes it.
+interface Props {
+  leaver: Leaver; plan: SharingPlan;
+  stage: "words" | "check" | "reading";  // which of the three screens to show; LeaverView works it out
+  onEdit: (editing: boolean) => void;  // go back from the list to the words, or forward again
+  onChanged: () => Promise<void>;
+}
+
+const EVERYTHING = "Extract everything.";  // the instruction the server saves when the leaver shares everything
+
+/** The first thing the leaver does, one screen at a time: say who the handover is for, check the list of files,
+ *  then watch them being read. Nothing in their Drive is opened before they accept the list. */
+export function Plan({ leaver, plan, stage, onEdit, onChanged }: Props) {
+  const everything = plan.instruction === EVERYTHING;
+  const [text, setText] = useState(everything ? "" : plan.instruction);
+  // The table as the leaver sees it: file id -> the people who get it. Starts as the draft; a click changes it.
   const [shares, setShares] = useState<Record<string, string[]>>({});
-  const [busy, setBusy] = useState<"drafting" | "accepting" | null>(null);
+  const [busy, setBusy] = useState<"drafting" | "everything" | "accepting" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const first = leaver.name.split(" ")[0];
-  const drafted = plan.instruction !== "" && plan.files.length > 0;
-  const reading = leaver.sync.state === "running";
 
   useEffect(() => {
     setShares(Object.fromEntries(plan.files.map((f) => [f.document_id, f.recipient_ids])));
   }, [plan]);
 
-  const run = async (what: "drafting" | "accepting", action: () => Promise<unknown>) => {
+  const run = async (what: "drafting" | "everything" | "accepting", action: () => Promise<unknown>) => {
     setBusy(what); setError(null);
-    try { await action(); await onChanged(); }
+    try { await action(); await onChanged(); onEdit(false); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(null); }
   };
+  const draft = (words: string) => run("drafting", () => api.draftPlan(leaver.id, words));
+  const draftEverything = () => run("everything", () => api.draftEverything(leaver.id));
   const toggle = (fileId: string, recipientId: string) => setShares((all) => {
     const now = all[fileId] ?? [];
     return { ...all, [fileId]: now.includes(recipientId) ? now.filter((r) => r !== recipientId) : [...now, recipientId] };
   });
 
-  if (reading || plan.accepted_at) return (
-    <div className="submit-panel reviewing">
-      <span className="spinner" />
-      <div><h2>Reading the files you approved</h2><p>{leaver.sync.error ?? `Step: ${leaver.sync.step ?? "starting"}. Only the files in your plan are opened.`}</p></div>
+  if (stage === "reading") return <Reading leaver={leaver} files={plan.files} />;
+
+  if (stage === "words") return (
+    <div className="plan">
+      <div className="composer plan-words">
+        <textarea autoFocus aria-label="Who gets what" placeholder="Say it in your own words. For example: Ben takes over the Summit, so he gets everything in the Summit 2027 folder. Karl only needs the budget." value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} />
+        <div className="composer-bar">
+          <span className="memory-tag">Demo help</span>
+          <button className="btn" disabled={busy !== null} onClick={() => setText(PLAN_EXAMPLE)}>Use {first}'s words</button>
+          {busy === "drafting" && <span className="checking"><span className="spinner" /> Gemini is drafting the list…</span>}
+          <button className="btn primary" disabled={!text.trim() || busy !== null} onClick={() => draft(text)}>Draft the list</button>
+        </div>
+      </div>
+      <div className="plan-below">
+        <span>{error ? <span className="form-error">{error}</span> : "Nothing is opened until you accept the list."}</span>
+        <button className="plan-link" disabled={busy !== null} onClick={draftEverything}>{busy === "everything" ? "Listing your files…" : "or extract everything, for everyone"}</button>
+      </div>
     </div>
   );
 
-  const toRead = plan.files.filter((f) => (shares[f.document_id] ?? []).length > 0).length;
+  // Check the list: files grouped by folder down the side, people across the top
+  const given = (f: PlannedFile) => shares[f.document_id] ?? [];
+  const toRead = plan.files.filter((f) => given(f).length > 0).length;
+  const groups = new Map<string, PlannedFile[]>();
+  for (const f of plan.files) {
+    const folder = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")).split("/").join(" / ") : f.kind === "calendar" ? "Calendar" : "Other files";
+    groups.set(folder, [...(groups.get(folder) ?? []), f]);
+  }
   return (
     <div className="plan">
-      <div className="qcard">
-        <div className="q-label">Step 1 · Before anything is read</div>
-        <div className="q">What should Handover read, and who is it for?</div>
-        <div className="plan-ways" role="radiogroup" aria-label="How to hand over">
-          <button role="radio" aria-checked={way === "everything"} className={way === "everything" ? "on" : ""} disabled={busy !== null} onClick={() => { setWay("everything"); run("drafting", () => api.draftEverything(leaver.id)); }}>
-            <b>Extract everything</b><small>Handover reads all your files and your calendar. Everyone you hand over to gets all of it.</small>
-          </button>
-          <button role="radio" aria-checked={way === "own-words"} className={way === "own-words" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("own-words")}>
-            <b>Choose who gets what</b><small>Say it in your own words. Gemini drafts the table, and only those files are read.</small>
-          </button>
-        </div>
-        {way === "everything" && busy === "drafting" && <span className="checking"><span className="spinner" /> Listing your files…</span>}
-        {way === "own-words" && <div className="composer">
-          <textarea aria-label="Who gets what" placeholder="For example: Ben takes over the Summit. Karl only needs the budget." value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} />
-          <div className="composer-bar">
-            <span className="memory-tag">Demo help</span>
-            <button className="btn" onClick={() => setText(PLAN_EXAMPLE)}>Use {first}'s words</button>
-            {busy === "drafting" && <span className="checking"><span className="spinner" /> Gemini is drafting the table…</span>}
-            <button className="btn primary" disabled={!text.trim() || busy !== null} onClick={() => run("drafting", () => api.draftPlan(leaver.id, text))}>{drafted && !everythingPlan ? "Draft again" : "Draft the plan"}</button>
-          </div>
-        </div>}
-        <div className="q-why">Either way, you see the list of files first. Nothing is opened until you accept it.</div>
-        {error && <span className="form-error">{error}</span>}
+      <div className="plan-said">
+        <p title={plan.instruction}>{everything ? "Everything, for everyone." : `"${plan.instruction}"`}</p>
+        <button className="btn" disabled={busy !== null} onClick={() => onEdit(true)}>Edit</button>
+        <button className="btn" disabled={busy !== null} onClick={() => (everything ? draftEverything() : draft(plan.instruction))}>{busy === "drafting" || busy === "everything" ? "Drafting…" : "Draft again"}</button>
       </div>
-
-      {drafted && <div className="qcard">
-        <div className="q-label">Step 2 · Check the plan</div>
-        <div className="q">{toRead} of {plan.files.length} files will be opened. Nothing else.</div>
-        {plan.question && <div className="review-note"><b>Gemini asks</b><span>{plan.question} Tick the box if so, or change your words and draft again.</span></div>}
+      {plan.question && <div className="review-note"><b>Gemini asks</b><span>{plan.question} Tick the box if so, or edit your words and draft again.</span></div>}
+      <div className="plan-card">
         <table className="plan-table">
-          <thead><tr><th>File</th>{plan.recipients.map((r) => <th key={r.id}>{r.name}<small>{r.role}</small></th>)}</tr></thead>
+          <thead><tr><th>File</th>{plan.recipients.map((r) => {
+            const count = plan.files.filter((f) => given(f).includes(r.id)).length;
+            return <th key={r.id}>{r.name}<small>{count} {count === 1 ? "file" : "files"}</small></th>;
+          })}</tr></thead>
           <tbody>
-            {plan.files.map((f) => {
-              const given = shares[f.document_id] ?? [];
-              return <tr key={f.document_id} className={given.length ? "" : "unread"}>
-                <td><b>{f.title}</b><small>{given.length ? (f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : f.kind) : "Will not be opened"}</small></td>
-                {plan.recipients.map((r) => <td key={r.id}><input type="checkbox" aria-label={`${r.name} gets ${f.title}`} checked={given.includes(r.id)} onChange={() => toggle(f.document_id, r.id)} /></td>)}
-              </tr>;
-            })}
+            {[...groups].map(([folder, files]) => [
+              <tr className="plan-folder" key={folder}><td colSpan={plan.recipients.length + 1}>{folder}</td></tr>,
+              ...files.map((f) => <tr key={f.document_id} className={given(f).length ? "" : "unread"}>
+                <td>{f.title}{given(f).length === 0 && <small>Will not be opened</small>}</td>
+                {plan.recipients.map((r) => <td key={r.id}><input type="checkbox" aria-label={`${r.name} gets ${f.title}`} checked={given(f).includes(r.id)} onChange={() => toggle(f.document_id, r.id)} /></td>)}
+              </tr>),
+            ])}
           </tbody>
         </table>
-        <div className="actions">
+        <div className="plan-foot">
+          <span>{error ? <span className="form-error">{error}</span> : `${toRead} of ${plan.files.length} files will be opened. Nothing else.`}</span>
           <button className="btn primary" disabled={toRead === 0 || busy !== null} onClick={() => run("accepting", () => api.acceptPlan(leaver.id, shares))}>{busy === "accepting" ? "Starting…" : `Accept and read ${toRead} ${toRead === 1 ? "file" : "files"}`} →</button>
         </div>
-      </div>}
+      </div>
+    </div>
+  );
+}
+
+// What Handover is doing at each step of the sync, in the leaver's words
+const STEP_TEXT: Record<string, string> = {
+  "reading the approved files": "Opening the files you accepted",
+  "extracting": "Finding decisions, rules and open work",
+  "consolidating": "Linking what belongs together",
+  "preparing each person's share": "Preparing each person's share",
+};
+
+/** The files in the plan, ticked off as the server reports each one read. */
+function Reading({ leaver, files }: { leaver: Leaver; files: PlannedFile[] }) {
+  const { read, reading, step, error } = leaver.sync;
+  const done = files.filter((f) => read.includes(f.document_id)).length;
+  return (
+    <div className="plan">
+      <div className="plan-card reading">
+        <div className="reading-head"><b>{done} of {files.length} read</b><span>{error ? "Stopped" : STEP_TEXT[step ?? ""] ?? "Starting"}</span></div>
+        <div className="reading-bar"><i style={{ width: `${files.length ? (done / files.length) * 100 : 0}%` }} /></div>
+        <div className="reading-files">
+          {files.map((f) => {
+            const state = read.includes(f.document_id) ? "done" : f.document_id === reading ? "now" : "waiting";
+            return <div key={f.document_id} className={state}><i>{state === "done" ? "✓" : ""}</i>{f.title}</div>;
+          })}
+        </div>
+      </div>
+      <p className="plan-next">{error ? <span className="form-error">{error}</span> : "Next: a few questions only you can answer."}</p>
     </div>
   );
 }
