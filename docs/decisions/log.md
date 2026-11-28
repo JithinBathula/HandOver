@@ -13,6 +13,12 @@ Newest first. Each entry records what we decided, why, and the alternatives we c
 
 ---
 
+### 2026-11-28: One thing per screen on the leaver's side
+- **Decision:** The leaver's flow is now a row of single-purpose screens: say who the handover is for, check the list, watch the files being read, answer the questions (Write or Talk with Ari), the final check, check and release, released. "Extract everything" needs no name: it makes one share, "Everyone", that holds every file. The reading screen ticks files off from progress the server reports; the final check shows no count, because it is one Gemini call. The dashboard counts from the story's date, which the server sends.
+- **Why:** The earlier screens mixed several steps and looked different from each other, so the flow was hard to follow in a ten-minute demo. Progress shown on screen must be real, because judges ask how it works.
+- **Alternatives considered:** a first-day brief in place of the recipient's dashboard (built, then reverted: we preferred the existing dashboard).
+- **Revisit if:** a real deployment needs named people under "Extract everything".
+
 ### 2026-11-28: Two ways to start the sharing plan, and prepared answers for demo follow-ups
 - **Decision:** The plan step offers two choices: "Extract everything" (all files and the calendar are read, as before; the leaver only names who it is for, in plain code with no Gemini) or "Choose who gets what" (the leaver's own words; Gemini drafts the table). Both end in the same table, which the leaver checks before anything is opened. In demo mode, each follow-up question from the final review gets the leaver's notes and a ready answer written by Gemini from the demo answer key.
 - **Why:** A leaver may not know how to describe what to hand over, so the simple case needs no description. A follow-up question with no prepared answer would stall a 10-minute demo.
