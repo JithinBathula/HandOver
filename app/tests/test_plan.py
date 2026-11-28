@@ -97,8 +97,8 @@ def test_handing_over_everything_gives_every_file_to_one_person_without_gemini(t
     files = [PlannedFile(document_id=d, title=d, path=d, kind="doc") for d in ("budget", "venue", "diary")]
     monkeypatch.setattr("handover.plan.list_files", lambda store: files)
 
-    plan = draft_everything(store, "Ben")
-    assert [r.name for r in plan.recipients] == ["Ben"]
-    assert plan.recipients[0].access_key == "ben-key"  # the same person keeps their key
-    assert all(f.recipient_ids == ["ben"] for f in plan.files) and len(plan.files) == 3
+    plan = draft_everything(store)
+    assert [r.name for r in plan.recipients] == ["Everyone"]  # nobody has to be named
+    assert all(f.recipient_ids == ["everyone"] for f in plan.files) and len(plan.files) == 3
+    assert draft_everything(store).recipients[0].access_key == plan.recipients[0].access_key  # the key is kept
     assert plan.accepted_at is None  # still a draft: nothing is read until the leaver accepts

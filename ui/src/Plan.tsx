@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { PLAN_EXAMPLE, SUCCESSOR_NAME } from "./story";
+import { PLAN_EXAMPLE } from "./story";
 import type { Leaver, SharingPlan } from "./types";
 
 /** The first thing the leaver does: say who the handover is for, check the table of files, and accept it.
  *  Nothing in their Drive is opened before they accept, and only the files in the table are opened after. */
 export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: SharingPlan; onChanged: () => Promise<void> }) {
-  // Two ways to start: extract everything for one person, or the leaver says who gets what in their own words
-  const everythingPlan = plan.recipients.length === 1 && plan.instruction === `${plan.recipients[0].name} takes over everything.`;
+  // Two ways to start: extract everything for everyone, or the leaver says who gets what in their own words
+  const everythingPlan = plan.instruction === "Extract everything.";
   const [way, setWay] = useState<"everything" | "own-words" | null>(plan.instruction ? (everythingPlan ? "everything" : "own-words") : null);
-  const [name, setName] = useState(everythingPlan ? plan.recipients[0].name : "");
   const [text, setText] = useState(everythingPlan ? "" : plan.instruction);
   // The table as the leaver sees it: file id -> the people who get it. Starts as Gemini's draft; a click changes it.
   const [shares, setShares] = useState<Record<string, string[]>>({});
@@ -48,21 +47,14 @@ export function Plan({ leaver, plan, onChanged }: { leaver: Leaver; plan: Sharin
         <div className="q-label">Step 1 · Before anything is read</div>
         <div className="q">What should Handover read, and who is it for?</div>
         <div className="plan-ways" role="radiogroup" aria-label="How to hand over">
-          <button role="radio" aria-checked={way === "everything"} className={way === "everything" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("everything")}>
-            <b>Extract everything</b><small>Handover reads all your files and your calendar. You only name who it is for.</small>
+          <button role="radio" aria-checked={way === "everything"} className={way === "everything" ? "on" : ""} disabled={busy !== null} onClick={() => { setWay("everything"); run("drafting", () => api.draftEverything(leaver.id)); }}>
+            <b>Extract everything</b><small>Handover reads all your files and your calendar. Everyone you hand over to gets all of it.</small>
           </button>
           <button role="radio" aria-checked={way === "own-words"} className={way === "own-words" ? "on" : ""} disabled={busy !== null} onClick={() => setWay("own-words")}>
             <b>Choose who gets what</b><small>Say it in your own words. Gemini drafts the table, and only those files are read.</small>
           </button>
         </div>
-        {way === "everything" && <div className="composer">
-          <input aria-label="Who it is for" placeholder="Who is it for? For example: Ben Ong" value={name} disabled={busy !== null} onChange={(e) => setName(e.target.value)} />
-          <div className="composer-bar">
-            <span className="memory-tag">Demo help</span>
-            <button className="btn" onClick={() => setName(SUCCESSOR_NAME)}>Use {SUCCESSOR_NAME.split(" ")[0]}</button>
-            <button className="btn primary" disabled={!name.trim() || busy !== null} onClick={() => run("drafting", () => api.draftEverything(leaver.id, name))}>{busy === "drafting" ? "Listing the files…" : "Show the files"}</button>
-          </div>
-        </div>}
+        {way === "everything" && busy === "drafting" && <span className="checking"><span className="spinner" /> Listing your files…</span>}
         {way === "own-words" && <div className="composer">
           <textarea aria-label="Who gets what" placeholder="For example: Ben takes over the Summit. Karl only needs the budget." value={text} disabled={busy !== null} onChange={(e) => setText(e.target.value)} />
           <div className="composer-bar">

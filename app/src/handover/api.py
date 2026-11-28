@@ -154,10 +154,6 @@ class Instruction(BaseModel):
     instruction: str
 
 
-class OnePerson(BaseModel):
-    name: str
-
-
 class AcceptedPlan(BaseModel):
     shares: dict[str, list[str]]  # document id -> the recipient ids who get it
 
@@ -182,14 +178,12 @@ def draft_sharing_plan(leaver_id: str, body: Instruction):
 
 
 @app.post("/leavers/{leaver_id}/plan/everything", response_model=PlanView)
-def draft_everything_plan(leaver_id: str, body: OnePerson):
-    """The short way: one person takes over everything. Lists every file by name for the leaver to check."""
+def draft_everything_plan(leaver_id: str):
+    """The short way: every file, in one share for everyone. Lists every file by name for the leaver to check."""
     store = _store(leaver_id)
     if not store.token():
         raise HTTPException(409, "Google account not connected")
-    if not Recipient.make_id(body.name):
-        raise HTTPException(400, "say who takes over first")
-    return draft_everything(store, body.name)
+    return draft_everything(store)
 
 
 @app.post("/leavers/{leaver_id}/plan/accept", response_model=PlanView, status_code=202)
