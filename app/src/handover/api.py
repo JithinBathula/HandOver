@@ -205,6 +205,7 @@ def _mark_sync_started(store: Store) -> None:
     """Record that a sync is running before the request returns, so the UI's next read already sees it."""
     leaver = store.leaver()
     leaver.sync.state, leaver.sync.step, leaver.sync.error = "running", "starting", None
+    leaver.sync.read, leaver.sync.reading = [], None  # the last sync's progress must not show as this one's
     store.save_leaver(leaver)
 
 

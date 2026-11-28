@@ -118,7 +118,7 @@ function Reading({ leaver, files, ticked }: { leaver: Leaver; files: PlannedFile
   const running = leaver.sync.state === "running";
   const order = [...files].sort((a, b) => Number(running && !read.includes(a.document_id)) - Number(running && !read.includes(b.document_id)));
   const done = Math.min(ticked, files.length);
-  const text = error ? "Stopped" : done < files.length ? STEP_TEXT["extracting"] : running ? STEP_TEXT[step ?? ""] ?? "Starting" : "All read";
+  const text = error ? "Stopped" : done < files.length ? (read.length ? STEP_TEXT["extracting"] : STEP_TEXT["reading the approved files"]) : running ? STEP_TEXT[step ?? ""] ?? "Starting" : "All read";
   return (
     <div className="plan">
       <div className="plan-card reading">

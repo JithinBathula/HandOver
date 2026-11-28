@@ -41,6 +41,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   useEffect(() => {
     if (!watching) return;
     if (leaver.sync.state === "error") { setWatching(false); return; }
+    if (ticked > readSoFar) { setTicked(readSoFar); return; }  // never ahead of the server
     const t = ticked < readSoFar ? setTimeout(() => setTicked(ticked + 1), 450)
       : syncing ? undefined : setTimeout(() => setWatching(false), 900);  // a short look at the full list, then on
     return () => clearTimeout(t);
