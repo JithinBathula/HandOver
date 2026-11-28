@@ -6,6 +6,7 @@ import type { Leaver, PlannedFile, SharingPlan } from "./types";
 interface Props {
   leaver: Leaver; plan: SharingPlan;
   stage: "words" | "check" | "reading";  // which of the three screens to show; LeaverView works it out
+  ticked: number;  // how many files the reading screen shows as read so far
   onEdit: (editing: boolean) => void;  // go back from the list to the words, or forward again
   onChanged: () => Promise<void>;
 }
@@ -14,7 +15,7 @@ const EVERYTHING = "Extract everything.";  // the instruction the server saves w
 
 /** The first thing the leaver does, one screen at a time: say who the handover is for, check the list of files,
  *  then watch them being read. Nothing in their Drive is opened before they accept the list. */
-export function Plan({ leaver, plan, stage, onEdit, onChanged }: Props) {
+export function Plan({ leaver, plan, stage, ticked, onEdit, onChanged }: Props) {
   const everything = plan.instruction === EVERYTHING;
   const [text, setText] = useState(everything ? "" : plan.instruction);
   // The table as the leaver sees it: file id -> the people who get it. Starts as the draft; a click changes it.
@@ -40,7 +41,7 @@ export function Plan({ leaver, plan, stage, onEdit, onChanged }: Props) {
     return { ...all, [fileId]: now.includes(recipientId) ? now.filter((r) => r !== recipientId) : [...now, recipientId] };
   });
 
-  if (stage === "reading") return <Reading leaver={leaver} files={plan.files} />;
+  if (stage === "reading") return <Reading leaver={leaver} files={plan.files} ticked={ticked} />;
 
   if (stage === "words") return (
     <div className="plan">
@@ -109,18 +110,22 @@ const STEP_TEXT: Record<string, string> = {
   "preparing each person's share": "Preparing each person's share",
 };
 
-/** The files in the plan, ticked off as the server reports each one read. */
-function Reading({ leaver, files }: { leaver: Leaver; files: PlannedFile[] }) {
-  const { read, reading, step, error } = leaver.sync;
-  const done = files.filter((f) => read.includes(f.document_id)).length;
+/** The files in the plan, ticked off one at a time. The files the server has read come first, and only `ticked`
+ *  of them show as read yet. */
+function Reading({ leaver, files, ticked }: { leaver: Leaver; files: PlannedFile[]; ticked: number }) {
+  const { read, step, error } = leaver.sync;
+  const running = leaver.sync.state === "running";
+  const order = [...files].sort((a, b) => Number(running && !read.includes(a.document_id)) - Number(running && !read.includes(b.document_id)));
+  const done = Math.min(ticked, files.length);
+  const text = error ? "Stopped" : done < files.length ? STEP_TEXT["extracting"] : running ? STEP_TEXT[step ?? ""] ?? "Starting" : "All read";
   return (
     <div className="plan">
       <div className="plan-card reading">
-        <div className="reading-head"><b>{done} of {files.length} read</b><span>{error ? "Stopped" : STEP_TEXT[step ?? ""] ?? "Starting"}</span></div>
+        <div className="reading-head"><b>{done} of {files.length} read</b><span>{text}</span></div>
         <div className="reading-bar"><i style={{ width: `${files.length ? (done / files.length) * 100 : 0}%` }} /></div>
         <div className="reading-files">
-          {files.map((f) => {
-            const state = read.includes(f.document_id) ? "done" : f.document_id === reading ? "now" : "waiting";
+          {order.map((f, i) => {
+            const state = i < done ? "done" : i === done && !error ? "now" : "waiting";
             return <div key={f.document_id} className={state}><i>{state === "done" ? "✓" : ""}</i>{f.title}</div>;
           })}
         </div>

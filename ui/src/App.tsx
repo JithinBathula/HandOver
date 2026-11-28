@@ -122,7 +122,7 @@ export default function App() {
   if (view === "landing") return <><Landing leaver={leaver} gaps={gaps} successorName={recipientNames} onChoose={choose} onReplay={() => choose("intro")} /><WhosWho /></>;
   return (
     <div className="app">
-      <WhosWho />
+      {gated && <WhosWho />}
       <main className={"main " + (bens ? "successor" : "leaver") + (gated ? " gated" : "")}>
         {bens
           ? gated

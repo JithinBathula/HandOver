@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { WhosWho } from "./WhosWho";
 
 /** One workspace page: a sidebar with the person and their sections, a header, and the section's content. */
 export interface NavItem { id: string; label: string; icon: string; pill?: string }
@@ -28,6 +29,7 @@ export function Shell({ person, items, active, onSelect, onBack, foot, breadcrum
             ))}
           </nav>
           <div className="succ-nav-foot">{foot}</div>
+          <WhosWho inline />
         </aside>
         <section className="succ-content">
           <header className="succ-head">

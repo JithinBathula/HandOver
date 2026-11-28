@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Doc, Gap, Knowledge, Leaver, SharingPlan } from "./types";
 import { Plan } from "./Plan";
@@ -31,6 +31,20 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [editingPlan, setEditingPlan] = useState(false);  // the leaver went back from the list to change their words
+  // While files are read, the page ticks them off one at a time, even when the server finishes several at once
+  // (files that did not change need no re-reading). It never shows more than the server has really read.
+  const syncing = leaver.sync.state === "running";
+  const readSoFar = plan.files.filter((f) => syncing ? leaver.sync.read.includes(f.document_id) : true).length;
+  const [watching, setWatching] = useState(false);
+  const [ticked, setTicked] = useState(0);
+  useEffect(() => { if (syncing) { setWatching(true); setTicked(0); } }, [syncing]);
+  useEffect(() => {
+    if (!watching) return;
+    if (leaver.sync.state === "error") { setWatching(false); return; }
+    const t = ticked < readSoFar ? setTimeout(() => setTicked(ticked + 1), 450)
+      : syncing ? undefined : setTimeout(() => setWatching(false), 900);  // a short look at the full list, then on
+    return () => clearTimeout(t);
+  }, [watching, ticked, readSoFar, syncing, leaver.sync.state]);
   const [filling, setFilling] = useState(false);
   const [fillError, setFillError] = useState<string | null>(null);
   // One question at a time. In demo mode the questions answered for the visitor come first, then the ones they
@@ -80,10 +94,10 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
 
   // Until the leaver has accepted a sharing plan and the approved files are read, there is nothing else to do.
   // Three screens, one thing on each: say who it is for, check the list, watch the files being read.
-  if (!plan.accepted_at || leaver.sync.state === "running" || leaver.sync.state === "error") {
+  if (!plan.accepted_at || syncing || watching || leaver.sync.state === "error") {
     const total = plan.files.length;
     const files = `${total} ${total === 1 ? "file" : "files"}`;
-    const read = plan.files.filter((f) => leaver.sync.read.includes(f.document_id)).length;
+    const read = Math.min(ticked, readSoFar);
     const stage = plan.accepted_at ? "reading" : plan.instruction && total > 0 && !editingPlan ? "check" : "words";
     return (
       <Shell
@@ -95,7 +109,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         breadcrumb={`${first}'s workspace / Who gets what`}
         title={stage === "reading" ? (leaver.sync.error ? "Reading stopped." : `Reading your ${files}.`) : stage === "check" ? "Check the list." : "Who is this handover for?"}
       >
-        <div className="leaver-page"><Plan leaver={leaver} plan={plan} stage={stage} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
+        <div className="leaver-page"><Plan leaver={leaver} plan={plan} stage={stage} ticked={read} onEdit={setEditingPlan} onChanged={onRefresh} /></div>
       </Shell>
     );
   }

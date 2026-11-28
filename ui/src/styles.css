@@ -132,6 +132,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; letter-spac
 .succ-nav-home:hover { color: var(--text); }
 .succ-nav-foot { margin-top: auto; padding: 14px 11px 0; border-top: 1px solid var(--line); color: #5ad19a; font-size: 11px; line-height: 1.7; }
 .succ-nav-foot small { color: var(--dim); font-size: 10px; }
+.succ-nav .whos-who-button.inline { margin-top: 12px; width: 100%; padding: 9px 12px; }
 .status-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #5ad19a; box-shadow: 0 0 9px rgba(90,209,154,.7); }
 .succ-content { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .succ-head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 18px 28px 0; }
