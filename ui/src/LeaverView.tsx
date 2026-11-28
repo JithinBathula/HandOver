@@ -129,7 +129,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
     : following ? (open.length ? `Final check: ${open.length} follow-${open.length === 1 ? "up" : "ups"}.` : "Final check: follow-ups answered.")
     : open.length ? `${open.length} ${open.length === 1 ? "question" : "questions"} only you can answer.`
     : status === "reviewing" ? "Checking your answers."
-    : status === "complete" ? (leaver.handover.released_at ? "Handover released." : "Check and release.")
+    : status === "complete" ? null  // the release page has its own heading, in the middle
     : `Thanks, ${first}. That's everything.`;
   const goTo = (id: string) => {
     setMode("written");
@@ -164,7 +164,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         </div>}
       </>}
     >
-    <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""}`}>
+    <div className={`leaver-page ${mode === "interview" ? "video-mode" : ""} ${atRelease ? "release-page" : ""}`}>
       {restartOpen && <div className="restart-panel">
         <div><b>Start this handover again?</b><span>This deletes the submitted handover, clears every saved answer, and removes generated follow-up questions.</span></div>
         <label>Type <strong>restart</strong> to confirm<input autoFocus value={restartText} onChange={(event) => setRestartText(event.target.value)} placeholder="restart" /></label>
@@ -186,7 +186,7 @@ export function LeaverView({ leaver, gaps, knowledge, docs, plan, onAnswered, on
         ? <QuestionStep key={steps[current].id} gap={steps[current]} label={label(steps[current], current)} startOpen={following} openLeft={open.some((g) => g.id !== steps[current].id)} leaverId={leaver.id} docById={docById} first={first} demoHelp={demoHelp}
             onAnswered={(g) => { setStep(current); onAnswered(g); }} onNext={() => setStep(nextOpen(current))} />
         : status === "reviewing" ? <Checking names={names} />
-        : status === "complete" && open.length === 0 ? <Review leaver={leaver} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />
+        : status === "complete" && open.length === 0 ? <Review leaver={leaver} plan={plan} knowledge={knowledge} gaps={gaps} onChanged={onRefresh} onRelease={onRelease} onOpenSuccessor={onOpenSuccessor} />
         : <>
           {steps.some((g) => g.status === "answered") && <>
             <div className="section">Your answers</div>
