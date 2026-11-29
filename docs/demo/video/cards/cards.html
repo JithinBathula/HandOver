@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Handover video cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root { --bg: #0c0c10; --panel: #15151b; --panel-2: #1c1c24; --line: #26262f; --line-2: #33333e; --text: #ece9e2; --muted: #9a98a3; --dim: #6b6a75; --accent: #e9b44c; --blue: #5cc8ff; --green: #5ad19a;
+    --serif: "Instrument Serif", Georgia, serif; --sans: "Inter", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  #root { position: fixed; inset: 0; background: radial-gradient(circle at 78% 18%, rgba(92,200,255,.07), transparent 30%), radial-gradient(circle at 20% 72%, rgba(233,180,76,.07), transparent 32%), var(--bg); }
+  .card { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity .6s ease; pointer-events: none; padding: 0 90px 60px; }
+  .card.on { opacity: 1; }
+  /* anything with .r appears when it gets .in */
+  .r { opacity: 0; transform: translateY(10px); transition: opacity .5s ease, transform .5s ease; }
+  .r.in { opacity: 1; transform: none; }
+  em { color: var(--accent); font-style: italic; }
+  h1 { font: 400 76px/1.05 var(--serif); margin: 0; text-align: center; letter-spacing: -.01em; }
+  h2 { font: 400 54px/1.1 var(--serif); margin: 0; text-align: center; }
+  .eyebrow { color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 18px; }
+  .sub { color: var(--muted); font-size: 21px; margin-top: 18px; text-align: center; }
+
+  /* people */
+  .people { display: flex; gap: 26px; margin-top: 44px; }
+  .person { display: flex; gap: 16px; align-items: center; padding: 20px 26px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); min-width: 380px; }
+  .av { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 20px; color: #15120a; background: var(--accent); flex: none; }
+  .av.b { background: var(--blue); } .av.k { background: #b9a4f5; }
+  .person .av, .versus .who .av { color: #15120a; display: grid; }
+  .person b { font: 400 30px/1.1 var(--serif); display: block; }
+  .person span { color: var(--muted); font-size: 16px; }
+  .person span i { color: var(--accent); font-style: normal; font-weight: 600; }
+
+  /* the venue sheet */
+  .sheet { width: 1180px; background: #fbfaf7; color: #22222a; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.55); font-size: 17px; }
+  .sheet-head { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #e3e1da; font-weight: 600; }
+  .sheet-head i { width: 22px; height: 26px; border-radius: 4px; background: #1f9d63; display: block; }
+  .sheet-head small { color: #8a8880; font-weight: 400; margin-left: auto; }
+  .sheet table { width: 100%; border-collapse: collapse; }
+  .sheet th { text-align: left; font-size: 13px; font-weight: 600; color: #6d6b63; padding: 10px 16px; background: #f1efe8; border-bottom: 1px solid #e3e1da; }
+  .sheet td { padding: 15px 16px; border-bottom: 1px solid #ebe9e2; position: relative; transition: background .4s; }
+  .sheet tr.hl td { background: #fff3cf; }
+  .sheet tr.dim td { color: #a9a79f; }
+  .sheet .booked { display: inline-block; padding: 2px 9px; border-radius: 999px; background: #d8f3e4; color: #14794a; font-size: 13px; font-weight: 600; }
+  .sheet td.note { color: #6d6b63; }
+  .sheet td.hole { outline: 2px solid var(--accent); outline-offset: -2px; background: #fff3cf !important; }
+  .tag { position: absolute; padding: 6px 13px; border-radius: 999px; background: var(--accent); color: #15120a; font-size: 15px; font-weight: 600; white-space: nowrap; box-shadow: 0 6px 22px rgba(0,0,0,.35); z-index: 3; }
+
+  /* section cards */
+  .section-n { font: 500 15px var(--sans); color: var(--accent); letter-spacing: .2em; text-transform: uppercase; margin-bottom: 14px; }
+  .section h1 { font-size: 110px; }
+
+  /* two answers side by side */
+  .versus { display: grid; gap: 18px; width: 1300px; margin-top: 22px; }
+  .versus .pane { display: grid; grid-template-columns: 230px 1fr; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); overflow: hidden; }
+  .versus .who { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 18px 20px; border-right: 1px solid var(--line); }
+  .versus .who .av { width: 40px; height: 40px; font-size: 16px; }
+  .versus .who b { font: 400 26px/1.1 var(--serif); display: block; } .versus .who small { color: var(--muted); font-size: 13px; }
+  .versus .who em { align-self: flex-start; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(233,180,76,.5); color: var(--accent); }
+  .versus .who em.part { border-color: rgba(92,200,255,.5); color: var(--blue); }
+  .versus img { width: 100%; display: block; }
+  .gate { margin-top: 22px; display: flex; align-items: center; gap: 14px; font-size: 19px; }
+  .gate .step { padding: 11px 18px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+  .gate .step.code { border-color: var(--accent); color: var(--accent); font-weight: 600; box-shadow: 0 0 26px rgba(233,180,76,.25); }
+  .gate .arrow { color: var(--dim); }
+
+  /* terminal */
+  .terms { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; width: 1280px; }
+  .term { background: #0a0a0d; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; font: 14.5px/1.6 var(--mono); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .term-top { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font: 13px var(--sans); }
+  .term-top i { width: 11px; height: 11px; border-radius: 50%; background: #3a3a44; }
+  .term-top span { margin-left: 8px; }
+  .term-body { padding: 16px 18px 20px; min-height: 250px; }
+  .term-body .k { color: var(--dim); } .term-body .p { color: var(--accent); }
+  .term-body .tool { color: var(--blue); } .term-body .ok { color: var(--green); }
+  .term-body .ans { color: var(--text); font-family: var(--sans); font-size: 15.5px; line-height: 1.55; margin-top: 8px; display: block; }
+  .term-body .no { color: #f0a59d; }
+  .term.one { width: 1060px; font-size: 19px; }
+  .term.one .term-top { font-size: 15px; padding: 12px 16px; }
+  .term.one .term-body { padding: 22px 26px 26px; min-height: 330px; }
+  .term.one .ans { font-size: 20px; margin: 12px 0 10px; }
+  .term-body b { color: var(--text); font-weight: 600; }
+  .tl { display: none; margin-bottom: 4px; } .tl.in { display: block; animation: tl-in .25s ease-out; }
+  @keyframes tl-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  .caret { display: inline-block; width: 10px; height: 1.05em; margin-left: 2px; vertical-align: -3px; background: var(--accent); animation: blink .9s steps(1) infinite; }
+  .caret.off { display: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .spin { display: inline-block; width: 1.1em; color: var(--accent); } .spin.done { color: var(--green); }
+  .ans .w { opacity: 0; transition: opacity .18s; } .ans .w.in { opacity: 1; }
+  .keynote { margin-top: 26px; font-size: 21px; color: var(--muted); opacity: 0; transition: opacity .5s; } .keynote.in { opacity: 1; }
+  .line { opacity: 0; transition: opacity .35s; display: block; } .line.in { opacity: 1; }
+
+
+  /* the three agents */
+  .pipe { display: grid; grid-template-columns: 250px 1fr 1fr 1fr; gap: 16px; width: 1320px; align-items: stretch; }
+  .pipe .src { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: rgba(21,21,27,.6); font-size: 13px; color: var(--muted); }
+  .pipe .src b { display: block; color: var(--text); font-weight: 500; margin-bottom: 8px; font-size: 13.5px; }
+  .pipe .src span { display: block; padding: 3.5px 0; border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agent { border: 1px solid var(--line-2); border-radius: 16px; padding: 18px 20px; background: var(--panel); opacity: .35; transition: opacity .5s, border-color .5s, box-shadow .5s; position: relative; }
+  .agent.live { opacity: 1; border-color: rgba(233,180,76,.6); box-shadow: 0 0 30px rgba(233,180,76,.14); }
+  .agent small { color: var(--accent); font-size: 11.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+  .agent h3 { font: 400 34px/1.1 var(--serif); margin: 6px 0 4px; }
+  .agent p { margin: 0 0 12px; color: var(--muted); font-size: 14px; min-height: 42px; }
+  .agent .n { position: absolute; right: 20px; top: 16px; font: 400 44px/1 var(--serif); color: var(--accent); }
+  .agent .n + i { position: absolute; right: 20px; top: 62px; font-style: normal; font-size: 11.5px; color: var(--dim); }
+  .agent .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .agent .chips span { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 12.5px; color: #d9d6cf; }
+  .agent .chips span::before { content: "● "; font-size: 9px; color: var(--c, var(--accent)); }
+
+  /* the terminal */
+  .cli { width: 1500px; background: #0b0b0f; border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; box-shadow: 0 40px 100px rgba(0,0,0,.55); font: 17px/1.65 var(--mono); transform: scale(.94); transition: transform 9s cubic-bezier(.2,0,.3,1); }
+  .cli.zoom { transform: scale(1.14); }
+  .cli-top { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 13.5px; position: relative; }
+  .cli-top i { width: 12px; height: 12px; border-radius: 50%; } .cli-top span { position: absolute; left: 0; right: 0; text-align: center; }
+  .cli-body { padding: 22px 30px 30px; height: 560px; }
+  .cli-head { color: var(--dim); font-size: 14.5px; } .cli-head b { color: #c9c6cf; font-weight: 500; }
+  .cli-ask { margin: 14px 0 12px; padding: 9px 14px; border: 1px solid var(--line-2); border-radius: 6px; background: #101016; min-height: 48px; } .cli-ask .p { color: var(--accent); }
+  .cli-tools { position: relative; padding: 6px 10px; margin: 0 -10px; border: 1.5px solid transparent; border-radius: 8px; transition: border-color .3s, box-shadow .3s; font-size: 16px; }
+  .cli-tools.hot { border-color: var(--accent); box-shadow: 0 0 28px rgba(233,180,76,.28); }
+  .cli-tools b { color: var(--text); font-weight: 600; } .cli .k { color: var(--dim); font-size: 14px; }
+  .cli-pill { position: absolute; left: 24px; top: -40px; padding: 5px 13px; border-radius: 999px; background: var(--accent); color: #15120a; font: 600 14px var(--sans); opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+  .cli-tools.hot .cli-pill { opacity: 1; transform: none; }
+  .cli-ans { margin-top: 12px; font-size: 16px; } .cli-ans div { margin-bottom: 1px; } .cli-ans b { color: var(--text); font-weight: 600; } .cli-ans .o { color: var(--accent); }
+  .cli-ans .w { opacity: 0; transition: opacity .15s; } .cli-ans .w.in { opacity: 1; }
+
+  /* architecture */
+  #arch { padding: 0 50px 110px; }
+  .arch { width: 1800px; }
+  .lane { display: grid; grid-template-columns: 310px 1fr; align-items: center; gap: 14px; padding: 58px 0; }
+  .lane-name { font: 400 35px/1.1 var(--serif); }
+  .lane-name small { display: block; font: 600 12.5px var(--sans); color: var(--accent); letter-spacing: .2em; text-transform: uppercase; margin-bottom: 8px; }
+  .lane-name span { display: block; font: 15.5px var(--sans); color: var(--muted); margin-top: 7px; }
+  .flow { display: flex; align-items: center; flex-wrap: nowrap; }
+  .box { padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); font-size: 17.5px; font-weight: 500; white-space: nowrap; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  .box small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; margin-top: 4px; }
+  .box.g { border-color: rgba(233,180,76,.5); } .box.g::before { content: "✦ "; color: var(--accent); }
+  .box.dash { border-style: dashed; }
+  .box.store { border-color: rgba(92,200,255,.5); background: rgba(92,200,255,.07); color: #dff3ff; }
+  .box.human { border-color: rgba(90,209,154,.55); background: rgba(90,209,154,.06); color: #d5f6e6; }
+  .box.code { border-color: var(--accent); background: rgba(233,180,76,.13); color: var(--accent); font-weight: 600; box-shadow: 0 0 30px rgba(233,180,76,.25); }
+  .box.code small { color: #cdb27a; }
+  .flow > span { flex: 1 1 22px; min-width: 22px; max-width: 46px; height: 2px; background: linear-gradient(90deg, rgba(233,180,76,.25), var(--accent)); position: relative; transform: none !important; }
+  .flow > span::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left-color: var(--accent); border-right: 0; }
+  .cloud { display: flex; gap: 10px; justify-content: center; margin-top: 22px; }
+  .chip { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); font-size: 14px; }
+  .motto { display: flex; gap: 16px; align-items: stretch; margin-top: 10px; }
+  .motto div { padding: 22px 28px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--panel); text-align: center; min-width: 300px; }
+  .motto div b { font: 400 36px/1.1 var(--serif); display: block; } .motto div span { color: var(--muted); font-size: 15px; }
+  .motto div.code { border-color: var(--accent); } .motto div.code b { color: var(--accent); }
+  .motto > i { align-self: center; color: var(--dim); font-style: normal; font-size: 22px; }
+  .counts { display: flex; gap: 70px; align-items: flex-end; }
+  .counts div { text-align: center; } .counts b { font: 400 176px/1 var(--serif); display: block; } .counts span { color: var(--muted); font-size: 22px; }
+  .counts > i { color: var(--dim); font-style: normal; font-size: 34px; padding-bottom: 96px; }
+  .counts div.last b { color: var(--accent); }
+
+  /* close */
+  .wordmark { font: 400 150px/1 var(--serif); letter-spacing: -.02em; } .wordmark i { color: var(--accent); }
+  .links { margin-top: 34px; color: var(--muted); font-size: 18px; text-align: center; line-height: 1.9; }
+  .links b { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="root">
+
+  <section class="card" id="maya">
+    <h1 style="font-size:96px">Every company has a <em>Maya.</em></h1>
+  </section>
+
+  <section class="card" id="people">
+    <div class="people" style="margin-top:0;transform:scale(1.3)">
+      <div class="person r"><span class="av">M</span><div><b>Maya</b><span>runs the customer conference · leaves in <i>3 weeks</i></span></div></div>
+      <div class="person r"><span class="av b">B</span><div><b>Ben</b><span>takes over · has <i>never</i> run an event</span></div></div>
+    </div>
+  </section>
+
+  <section class="card" id="sheet">
+    <div class="sheet">
+      <div class="sheet-head"><i></i>Venue comparison: Hotel Marina vs Hotel Orchid<small>Maya Tan · Summit 2027</small></div>
+      <table>
+        <thead><tr><th>Venue</th><th>Package (SGD)</th><th>Capacity</th><th>Score</th><th>Status</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr id="orchid"><td><b>Hotel Orchid</b></td><td>41,500</td><td>220</td><td>420</td><td></td><td class="note">Visited 2026-08-26</td></tr>
+          <tr id="marina"><td><b>Hotel Marina</b></td><td>48,000</td><td>200</td><td>385</td><td><span class="booked">Booked</span></td><td class="note" id="why">Marina confirmed with Mr Lim 2026-09-04</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="statement">
+    <h1>Documents keep the <em>what.</em></h1>
+    <h1 class="r" style="margin-top:14px">The <em>why</em> leaves with the person.</h1>
+  </section>
+
+
+  <section class="card" id="pipe">
+    <div class="eyebrow">Three Gemini agents read what Maya accepted</div>
+    <div class="pipe">
+      <div class="src"><b>9 files · Drive and Calendar</b><span>Kestrel Summit 2027: plan</span><span>Venue comparison</span><span>Summit 2027 budget</span><span>Task timeline</span><span>Contacts</span><span>Jun catch-up, 2026-09-04</span><span>Jun catch-up, 2026-10-02</span><span>Handover note for Ben (draft)</span><span>Calendar</span></div>
+      <div class="agent" id="a1"><small>Agent 1</small><h3>Extract</h3><b class="n" data-to="111">0</b><i>raw items</i><p>Decisions, rules, people and open tasks, each with its source line.</p>
+        <div class="chips"><span class="r" style="--c:#e9b44c">Hotel Marina chosen</span><span class="r" style="--c:#b9a4f5">Call Mr Lim, don't email</span><span class="r" style="--c:#5cc8ff">Jun Wong</span><span class="r" style="--c:#f08a7c">AV quote SGD 14,000 pending</span></div></div>
+      <div class="agent" id="a2"><small>Agent 2</small><h3>Connect</h3><b class="n" data-to="36">0</b><i>things worth knowing</i><p>Merges what repeats across files and links what belongs together.</p>
+        <div class="chips"><span class="r" style="--c:#e9b44c">Hotel Marina ↔ Mr Lim</span><span class="r" style="--c:#f08a7c">AV quote ↔ Farah's approval</span></div></div>
+      <div class="agent" id="a3"><small>Agent 3</small><h3>Find gaps</h3><b class="n" data-to="10">0</b><i>questions for Maya</i><p>What the documents do, but never explain.</p>
+        <div class="chips"><span class="r" style="--c:#5ad19a">Why Marina over Orchid?</span><span class="r" style="--c:#5ad19a">Why call, never email?</span></div></div>
+    </div>
+  </section>
+
+  <section class="card section" id="sec-maya"><div class="section-n">01 · The leaver</div><h1>Maya</h1><div class="sub">Three weeks before she leaves.</div></section>
+  <section class="card section" id="sec-ben"><div class="section-n">02 · The successor</div><h1>Ben</h1><div class="sub">His first week. Maya has left.</div></section>
+  <section class="card section" id="sec-karl"><div class="section-n">03 · The finance temp</div><h1>Karl</h1><div class="sub">Gets the budget and the timeline. Nothing else.</div></section>
+
+  <section class="card" id="versus">
+    <div class="eyebrow">Same question · “Why did we pick Hotel Marina over Hotel Orchid?”</div>
+    <div class="versus">
+      <div class="pane"><div class="who"><span class="av b">B</span><div><b>Ben Ong</b><small>9 of 9 files</small></div><em>Everything</em></div><img src="ben-crop.png" /></div>
+      <div class="pane"><div class="who"><span class="av k">K</span><div><b>Karl Mendoza</b><small>2 of 9 files</small></div><em class="part">Part only</em></div><img src="karl-crop.png" /></div>
+    </div>
+    <div class="gate">
+      <span class="step r">Question</span><span class="arrow r">→</span>
+      <span class="step code r">Access check through code</span><span class="arrow r">→</span>
+      <span class="step r">✦ Gemini sees only that person's share</span>
+    </div>
+  </section>
+
+  <section class="card" id="mcp">
+    <div class="cli" id="cli">
+      <div class="cli-top"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>gemini — Gemini CLI — 120×40</span></div>
+      <div class="cli-body">
+        <div class="cli-head"><b>Gemini CLI</b> · MCP servers: <b>handover</b> (5 tools) · key: <b>Ben Ong</b> · ~/.gemini/settings.json</div>
+        <div class="cli-ask"><span class="p">&gt;</span> <span id="t-q"></span><span class="caret"></span></div>
+        <div class="cli-tools" id="t-tools">
+          <div class="cli-pill" id="t-pill">● MCP server · same Cloud Run service</div>
+          <div class="tl" id="t-tool1"><span class="spin"></span> <b>list_handovers</b> <span class="k">(handover MCP server)</span></div>
+          <div class="tl" id="t-tool2"><span class="spin"></span> <b>open_work</b> <span class="k">(handover MCP server) { leaver_id: "maya-tan" }</span></div>
+          <div class="tl" id="t-tool3"><span class="spin"></span> <b>ask_handover</b> <span class="k">(handover MCP server) { question: "what's still open on the Summit and who owns it?" }</span></div>
+        </div>
+        <div class="cli-ans" id="t-ans"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="arch">
+    <div class="arch">
+      <div class="lane"><div class="lane-name r"><small>Ingest</small>When Maya connects<span>runs once, in minutes</span></div><div class="flow">
+        <div class="box dash r">Drive &amp; Calendar<small>9 documents, OAuth</small></div><span class="r"></span>
+        <div class="box g r">Draft who gets what<small>Maya accepts the list</small></div><span class="r"></span>
+        <div class="box g r">Extract<small>decisions · rules · people · tasks</small></div><span class="r"></span>
+        <div class="box g r">Consolidate<small>links them across documents</small></div><span class="r"></span>
+        <div class="box g r">Find gaps<small>what no document explains</small></div><span class="r"></span>
+        <div class="box store r">Firestore<small>knowledge · gaps</small></div></div></div>
+      <div class="lane"><div class="lane-name r"><small>Interview</small>Maya with Ari<span>until the why is captured</span></div><div class="flow">
+        <div class="box g r">Plan the interview<small>which gaps to ask, in what order</small></div><span class="r"></span>
+        <div class="box g r">Speak as Ari<small>Gemini TTS</small></div><span class="r"></span>
+        <div class="box g r">Judge each answer<small>push back until a successor can act</small></div><span class="r"></span>
+        <div class="box g r">Final review<small>and flag personal items</small></div><span class="r"></span>
+        <div class="box human r">Maya approves<small>nothing is shared before</small></div></div></div>
+      <div class="lane"><div class="lane-name r"><small>Recipients</small>Ben and Karl, after<span>each one gets only their share</span></div><div class="flow">
+        <div class="box store r">Firestore<small>knowledge · answers</small></div><span class="r"></span>
+        <div class="box code r">Access check through code<small>only that person's share</small></div><span class="r"></span>
+        <div class="box g r">Grounded answer<small>every claim cites its source</small></div><span class="r"></span>
+        <div class="box r">Ask · Knowledge map<small>in the app</small></div><span class="r"></span>
+        <div class="box r">MCP server<small>same Cloud Run service</small></div><span class="r"></span>
+        <div class="box dash r">Gemini CLI · Claude · Cursor<small>answer from it too</small></div></div></div>
+      <div class="cloud r"><span class="chip">Cloud Run</span><span class="chip">Firestore</span><span class="chip">Gemini on Vertex AI</span><span class="chip">Secret Manager</span><span class="chip">Drive &amp; Calendar APIs</span></div>
+    </div>
+  </section>
+
+  <section class="card" id="counts">
+    <div class="counts">
+      <div class="r"><b data-to="9">0</b><span>documents</span></div><i class="r">→</i>
+      <div class="r"><b data-to="34">0</b><span>things worth knowing</span></div><i class="r">→</i>
+      <div class="r"><b data-to="10">0</b><span>questions only Maya could answer</span></div><i class="r">→</i>
+      <div class="r last"><b data-to="2">0</b><span>people, each with only their share</span></div>
+    </div>
+    <div class="sub r" style="margin-top:64px;font-size:27px">One leaver or a thousand: each handover is its own set of records.</div>
+  </section>
+
+  <section class="card" id="close">
+    <div class="wordmark">Hand<i>over</i></div>
+    <div class="sub r" style="font:400 40px var(--serif);color:var(--text)">The <em>why</em> stays.</div>
+    <div class="links r"><b>handover-239830814657.asia-southeast1.run.app</b><br />github.com/JithinBathula/Google-Hackathon</div>
+    <div class="cloud r" style="margin-top:26px"><span class="chip">Future of Work &amp; Enterprise Productivity</span><span class="chip">Built on Google Cloud</span><span class="chip">Gemini · Cloud Run · Firestore</span><span class="chip">Team STUDS</span></div>
+  </section>
+</div>
+<script>
+  const $ = (s) => document.querySelector(s);
+  window.card = {
+    show(id) { document.querySelectorAll(".card").forEach((c) => c.classList.toggle("on", c.id === id)); },
+    hide() { document.querySelectorAll(".card").forEach((c) => c.classList.remove("on")); },
+    // reveal the next n hidden pieces of a card, or every piece matching a selector
+    // the terminal: the question types, three tool calls spin and tick, the answer streams
+    async term() {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const show = (id) => document.getElementById(id).classList.add("in");
+      const spin = async (id, ms) => {
+        show(id); const el = document.querySelector(`#${id} .spin`); const f = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"; let i = 0;
+        const t = setInterval(() => { el.textContent = f[i++ % f.length]; }, 80); el.textContent = f[0];
+        await wait(ms); clearInterval(t); el.textContent = "✔"; el.classList.add("done");
+      };
+      $("#cli").classList.add("zoom");
+      for (const ch of "Using the handover server, what's still open on the Summit and who owns it?") { $("#t-q").textContent += ch; await wait(9 + Math.random() * 10); }
+      await wait(300); $(".caret").classList.add("off");
+      $("#t-tools").classList.add("hot");
+      await spin("t-tool1", 400); await spin("t-tool2", 500); await spin("t-tool3", 800);
+      await wait(500); $("#t-tools").classList.remove("hot");
+      const lines = [
+        `<span class="o">✦</span> Based on Maya Tan's handover knowledge base, the open items for the Summit and their owners are:`, ``,
+        `<span class="o">Maya Tan</span> <span class="k">Pre-departure through Nov 6, 2026</span>`,
+        `<span class="o">•</span> <b>Sponsor Discussion Call</b> – Pitch Summit 2027 sponsorship package <span class="k">(Due: Oct 14, 2026)</span>`,
+        `<span class="o">•</span> <b>Brief Brightline AV</b> – Provide stage and livestreaming requirements, finalize pricing <span class="k">(Due: Oct 16, 2026)</span>`,
+        `<span class="o">•</span> <b>Agree Breakout Session Topics</b> – Four topics with product and sales leads <span class="k">(Due: Oct 23, 2026)</span>`,
+        `<span class="o">•</span> <b>Handover Sessions with Ben Ong</b> – Two 2-hour handover sessions <span class="k">(Due: Oct 21 &amp; Oct 28, 2026)</span>`,
+        `<span class="o">•</span> <b>Lotus Catering Menu Selection</b> – Review and select lunch and reception menus <span class="k">(Due: Oct 30, 2026)</span>`,
+        `<span class="o">•</span> <b>Supplier Introductions</b> – Introduce Ben Ong in person to Mr Lim, Lotus Catering and Brightline AV`,
+      ];
+      for (const html of lines) {
+        const d = document.createElement("div"); d.className = "w"; d.innerHTML = html || "&nbsp;"; $("#t-ans").appendChild(d);
+        await wait(30); d.classList.add("in"); await wait(html ? 230 : 40);
+      }
+    },
+    // a number counts up to its value
+    count(el) { const to = +el.dataset.to, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / 800); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); },
+    countNext() { const d = [...document.querySelectorAll("#counts .counts > .r:not(.in)")][0]; if (!d) return; d.classList.add("in"); const b = d.querySelector("b"); if (b) this.count(b); },
+    reveal(id, n = 1) { [...document.querySelectorAll(`#${id} .r:not(.in), #${id} .line:not(.in)`)].slice(0, n).forEach((e) => e.classList.add("in")); },
+    cls(sel, name, on = true) { document.querySelectorAll(sel).forEach((e) => e.classList.toggle(name, on)); },
+    tag(sel, text, dx = 0, dy = -42) { const el = $(sel), r = el.getBoundingClientRect(); const t = document.createElement("div"); t.className = "tag r"; t.textContent = text; document.body.appendChild(t); t.style.left = r.left + dx + "px"; t.style.top = r.top + dy + "px"; requestAnimationFrame(() => t.classList.add("in")); },
+    agent(id) { const a = $('#' + id); a.classList.add('live'); const n = a.querySelector('.n'), to = +n.dataset.to, t0 = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0) / 900); n.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); },
+    untag() { document.querySelectorAll(".tag").forEach((t) => t.remove()); },
+  };
+</script>
+</body>
+</html>

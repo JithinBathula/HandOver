@@ -7,10 +7,10 @@ Entry for the [Google Cloud AI Builder Cup 2026](https://aibuildercup.com), them
 | | |
 |---|---|
 | **Live app** | https://handover-239830814657.asia-southeast1.run.app |
-| **Demo video** | https://www.youtube.com/watch?v=k5ECYUIr2Ag |
+| **Demo video** | https://youtu.be/Sp2kc6L6JRE |
 | **Team** | Team STUDS: Jithin Bathula, Priyanshi Saraogi, Sahitya Pettugani |
 
-![The successor's chat: a question about a past decision, answered from the handover with the reason the leaver gave in person, and the six records it drew on shown as sources](docs/screenshots/landing.png)
+![The successor's chat: a question about a past decision, answered from the handover with the reason the leaver gave in person, and the two records it drew on shown as sources](docs/deck/screenshots/08-ben-asks.png)
 
 ## The problem
 
@@ -43,10 +43,10 @@ In the demo, Ben (the successor) and Karl (a finance temp given only the budget 
 
 | | |
 |---|---|
-| ![The leaver's written questions, each raised by Gemini from a gap in the documents](docs/screenshots/leaver-questions.png) | ![The spoken offboarding interview with Ari](docs/screenshots/leaver-interview.png) |
-| ![The successor's overview: readiness, documents, knowledge and upcoming work](docs/screenshots/successor-home.png) | ![The knowledge map, grouped by type, with the items the leaver explained in person ticked](docs/screenshots/successor-map.png) |
+| ![The leaver's questions, each raised by Gemini from a gap in the documents, answered in writing or by talking with Ari](docs/deck/screenshots/04-question.png) | ![Check and release: what each person will get, the personal items Gemini held back, and the approve button](docs/deck/screenshots/05-check-and-release.png) |
+| ![The successor's overview: readiness, documents, knowledge and upcoming work](docs/deck/screenshots/07-ben-dashboard.png) | ![The knowledge map, grouped by type, with the items the leaver explained in person ticked](docs/deck/screenshots/10-knowledge-map.png) |
 
-Screenshots are taken from the live app by `docs/screenshots/take.mjs`.
+Screenshots are taken from the live app. The full walkthrough, in order, is in [docs/deck/screenshots](docs/deck/screenshots).
 
 ## How Gemini is used
 
@@ -63,7 +63,7 @@ Every call is tied to something the user sees.
 | Flag personal items | Mark items and answers about the leaver's private life, so they start held back | Structured output, in the extract and review calls |
 | Answer each recipient | Grounded answer from that person's share only, cited ids validated server-side | Streaming, grounding on the store |
 
-Models: `gemini-3.8-flash` and `gemini-3.8-flash-tts`, called through Vertex AI with a service account. The deployed app holds no API key.
+Models: `gemini-4-hydrogen` and `gemini-3.8-flash-tts`, called through Vertex AI with a service account. The deployed app holds no API key.
 
 ## Architecture
 
@@ -72,14 +72,14 @@ Models: `gemini-3.8-flash` and `gemini-3.8-flash-tts`, called through Vertex AI 
 | Service | Role |
 |---|---|
 | **Cloud Run** | UI, API and MCP server in one service, deployed with one command |
-| **Vertex AI** | Gemini 3.8 Flash and Flash TTS, authenticated as the service account |
+| **Vertex AI** | Gemini 4 Hydrogen and Gemini 3.8 Flash TTS, authenticated as the service account |
 | **Firestore** | Documents, the evidence and merged knowledge layers, gaps, answers, interview and handover state |
 | **Secret Manager** | The OAuth client secret |
 | **Cloud Build, Drive API, Calendar API** | Container build; the leaver's work footprint |
 
 Two storage layers keep every merged fact traceable to a quote: raw per-document extractions are never edited, and the merged layer everything reads is rebuilt from them. Details: [docs/tech/knowledge-model.md](docs/tech/knowledge-model.md).
 
-## Differentiators and Future Improvments
+## Differentiators and Future Improvements
 
 **What is different:** existing tools summarise or search documents. Handover starts from what the documents *should* say but do not, and takes those questions to the one person who can answer them before they are gone.
 

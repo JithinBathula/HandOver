@@ -4,12 +4,12 @@ Built in stages. Each stage is small enough to read in one sitting.
 
 | Stage | What it does | Status |
 |---|---|---|
-| **1. Extract** | Read the leaver's documents. Gemini pulls out knowledge items and gaps. Save them. | built; tested on Maya's real Drive |
-| 2. Ask | Turn gaps into questions for the leaver; save their answers | next |
-| 3. Answer | Successor asks questions; search over the knowledge and documents (this is where embeddings come in) | later |
+| 1. Extract | Read the leaver's documents. Gemini pulls out knowledge items and gaps. Save them. | built; tested on the demo Drive |
+| 2. Ask | Turn gaps into questions for the leaver, in writing or in a spoken interview; check each answer and save it | built |
+| 3. Answer | Each recipient asks questions; Gemini answers from that person's share only and cites its sources | built |
 | 4. Connect | Google Drive and Calendar via OAuth instead of a local folder | built: `connect`, `seed-google`, `ingest --from google` |
 | 5. Deploy | Firestore + Cloud Run, UI and API in one container | built: `./deploy.sh` |
-| **6. Share** | The leaver decides who gets what before anything is read, and releases the result. Each recipient sees only their share. | built; see below |
+| 6. Share | The leaver decides who gets what before anything is read, and releases the result. Each recipient sees only their share. | built; see below |
 
 ## Stage 1: three agents
 
@@ -65,7 +65,7 @@ src/handover/
   sources/seed_google.py   copies a local folder into a test account (only needed to set up a new one)
 ```
 
-The demo data lives in Maya's Drive (mayakestreltest@gmail.com). The story behind it is in [docs/demo/story.md](../docs/demo/story.md).
+The demo data lives in the Drive of a demo Google account. The story behind it is in [docs/demo/story.md](../docs/demo/story.md).
 
 ## Run the API
 ```bash
@@ -142,7 +142,7 @@ Quiz and interview answers are saved incrementally in `gaps`. The video-style in
 The live app is `https://handover-239830814657.asia-southeast1.run.app` (project `gen-lang-client-0288239915`,
 region `asia-southeast1`). One container: the UI at `/`, the API at `/api` (OpenAPI at `/api/docs`). On Cloud Run it
 stores everything in Firestore, calls Gemini through Vertex AI as the `handover-app` service account (no API key;
-`gemini-3.8-flash` is served from the `global` location), and reads the OAuth client secret from Secret Manager.
+Gemini is called from the `global` location), and reads the OAuth client secret from Secret Manager.
 It runs one instance with CPU always on, because a sync keeps working after its request returns.
 
 One-time setup, already done for the project above:

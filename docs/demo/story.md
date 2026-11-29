@@ -9,7 +9,7 @@ Our app reads Maya's Google Drive and Calendar, finds where the documents go qui
 
 Maya stays in control throughout. She says who gets what before anything is read, and nobody sees anything until she approves the result. **Karl**, a finance temp, gets only the budget and the task timeline, so the demo can show two people asking the same question and getting different answers.
 
-All names, companies and events are fictional. The demo data lives in Maya's Google account (mayakestreltest@gmail.com): a "Summit 2027" folder in Drive with 8 files, plus 14 calendar events. Everything in it follows this file. Today in the story is **2026-10-09**.
+All names, companies and events are fictional. The demo data lives in Maya's demo Google account: a "Summit 2027" folder in Drive with 8 files, plus 14 calendar events. Everything in it follows this file. Today in the story is **2026-10-09**.
 
 ## Words you'll see
 | Word | Meaning |

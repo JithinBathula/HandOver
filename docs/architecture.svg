@@ -108,7 +108,7 @@
   <text x="40" y="470" font-size="10" font-weight="700" letter-spacing="1.4" fill="#1E7E34">RUNS ON GOOGLE CLOUD</text>
   <g font-size="12" fill="#0F172A" text-anchor="middle">
     <rect x="215" y="450" width="90" height="32" rx="16" fill="#E6F4EA" stroke="#A8DAB5"/><text x="260" y="470">Cloud Run</text>
-    <rect x="320" y="450" width="230" height="32" rx="16" fill="#E6F4EA" stroke="#A8DAB5"/><text x="435" y="470">Vertex AI · Gemini 3.8 Flash + TTS</text>
+    <rect x="320" y="450" width="230" height="32" rx="16" fill="#E6F4EA" stroke="#A8DAB5"/><text x="435" y="470">Vertex AI · Gemini 4 Hydrogen + TTS</text>
     <rect x="565" y="450" width="86" height="32" rx="16" fill="#E6F4EA" stroke="#A8DAB5"/><text x="608" y="470">Firestore</text>
     <rect x="666" y="450" width="122" height="32" rx="16" fill="#E6F4EA" stroke="#A8DAB5"/><text x="727" y="470">Secret Manager</text>
   </g>

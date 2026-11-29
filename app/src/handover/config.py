@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     google_genai_use_vertexai: bool = False
     google_cloud_project: str | None = None
-    # gemini-3.8-flash is served on Vertex from "global", not asia-southeast1 (checked 2026-10-12)
+    # Gemini is called on Vertex from "global", not asia-southeast1
     google_cloud_location: str = "global"
     # Verified at https://ai.google.dev/gemini-api/docs/models on 2026-10-08
     gemini_model: str = "gemini-4-hydrogen"

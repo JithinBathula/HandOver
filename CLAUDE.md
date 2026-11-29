@@ -3,7 +3,7 @@
 This repo is our entry for the **Google Cloud AI Builder Cup 2026**, a JAPAC hackathon run by Hack2skill and sponsored by Google Cloud (https://aibuildercup.com). It holds two kinds of material:
 
 1. **Knowledge**: markdown docs under `docs/`. These cover the rules, strategy, ideas and decisions.
-2. **Code**: the prototype we submit. It doesn't exist yet and will live in `app/` once we pick the stack.
+2. **Code**: the prototype we submit, called Handover. The API (Python, FastAPI) is in `app/` and the front end (React, Vite) is in `ui/`. See [README.md](README.md).
 
 Start with [docs/README.md](docs/README.md), which indexes every doc. Load a specific doc only when the task needs it.
 
@@ -44,6 +44,8 @@ Gen AI has to do the real work of solving the problem. A thin chatbot wrapper wi
 
 ```
 CLAUDE.md                 ← you are here
+README.md                 ← what judges read first
+Dockerfile, deploy.sh     ← one container, one-command deploy to Cloud Run
 docs/
   README.md               ← index of all knowledge docs
   hackathon/              ← official rules, captured from the site and T&C (facts only)
@@ -51,8 +53,11 @@ docs/
   strategy/               ← our analysis: scoring playbook, submission checklist
   ideas/                  ← idea candidates, one file each, plus a template
   decisions/              ← decision log (what we chose and why)
-  team/                   ← roster and roles
-app/                      ← prototype source code (created once the stack is chosen)
+  team/                   ← roster
+  demo/                   ← the demo story and the video scripts
+  deck/                   ← diagrams and screenshots for the deck and README
+app/                      ← API, pipeline and MCP server (Python, FastAPI); tests in app/tests
+ui/                       ← front end (React, Vite)
 ```
 
 ## Working conventions
@@ -66,7 +71,6 @@ app/                      ← prototype source code (created once the stack is c
 
 ## Code conventions
 
-To be defined once the stack is chosen; record the choice in `docs/decisions/log.md`. Until then:
-
 - Every Gemini call should be traceable to a user-visible outcome. This is what the 40% criterion rewards.
-- The app must deploy with one command (`gcloud run deploy` or `firebase deploy`). Keep the deploy steps in `app/README.md`.
+- The app deploys with one command, `./deploy.sh` from the repo root. Keep the deploy steps in `app/README.md`.
+- Run `uv run pytest` in `app/` and `npx tsc -b` in `ui/` before committing.

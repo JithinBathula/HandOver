@@ -16,6 +16,7 @@ Captured from https://aibuildercup.com and the official T&C on 2026-09-26.
 | [hackathon/prizes-and-finale.md](hackathon/prizes-and-finale.md) | Prizes, and travel and visa rules for Singapore |
 | [hackathon/terms-and-conditions.md](hackathon/terms-and-conditions.md) | T&C summary, including IP, conduct and conflicts with the website |
 | [hackathon/faq.md](hackathon/faq.md) | The official FAQ, condensed |
+| [hackathon/finale-guide.md](hackathon/finale-guide.md) | The finale on Dec 4: final submission due Dec 2, the day's schedule, the finale judging points and awards |
 
 ## Tech references
 | Doc | Use it when you need… |
@@ -37,7 +38,8 @@ Captured from https://aibuildercup.com and the official T&C on 2026-09-26.
 |---|---|
 | [ideas/README.md](ideas/README.md) | Idea template and list of candidates |
 | [decisions/log.md](decisions/log.md) | Log of decisions made |
-| [team/team.md](team/team.md) | Roster, roles and eligibility checks |
+| [team/team.md](team/team.md) | The team roster |
 | [demo/story.md](demo/story.md) | Start here to understand the demo: Maya, Ben, the Summit, the four secrets, and the agreed answers to use when testing or filming. The data itself is in Maya's Drive |
 | [deck/README.md](deck/README.md) | The process-flow, wireframe and architecture diagrams for the submission deck, and how to regenerate them |
 | [demo/video-script.md](demo/video-script.md) | The 3-minute demo video: scene-by-scene script, narration, overlays, style guide and filming prep |
+| [demo/meet-the-builders-script.md](demo/meet-the-builders-script.md) | The 90-second Meet the Builders video: the final spoken script and the format rules |

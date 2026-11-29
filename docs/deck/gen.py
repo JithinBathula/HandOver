@@ -247,7 +247,7 @@ def architecture():
 
     # the managed services, one card each
     card(1180, 170, 260, 130, "build", GREEN, "Cloud Build", "builds + deploys the container")
-    card(1180, 330, 260, 130, "spark", GEM, "Vertex AI", "Gemini 3.8 Flash · Flash TTS")
+    card(1180, 330, 260, 130, "spark", GEM, "Vertex AI", "Gemini 4 Hydrogen · Flash TTS")
     card(1180, 560, 260, 130, "db", ORANGE, "Firestore", "knowledge base · one per leaver")
 
     # ---- numbered arrows
