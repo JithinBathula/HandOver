@@ -190,7 +190,7 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
 
   if (interview.status === "not_started") return (
     <section className="interview-welcome">
-      <div className="interview-preview-avatar"><Avatar mode="idle" /></div>
+      <div className="interview-preview-avatar"><Avatar mode="idle" suited={busy} /></div>
       <div>
         <span className="eyebrow">Offboarding interview · powered by Gemini</span>
         <h1>Tell the story, not just the facts.</h1>
@@ -204,7 +204,7 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
 
   if (interview.status === "complete") return (
     <section className="interview-finished">
-      <Avatar mode="idle" />
+      <Avatar mode="idle" suited />
       <span className="eyebrow">Conversation complete</span>
       <h1>That’s the story captured.</h1>
       <p>{leaver.handover.status === "reviewing" ? "Gemini is now comparing the conversation with the source material for any important remaining gap." : leaver.handover.status === "complete" ? (leaver.handover.released_at ? "The handover is released. Each person can now see their share." : "The final review passed. Nothing is shared until you approve it.") : `Ari saved ${interview.turns.filter((turn) => turn.sufficient).length} answers as handover context. You can review them in Written questions, or send everything through the final completeness check.`}</p>
@@ -232,7 +232,7 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
       <div className="interview-stage">
         <div className="video-frame">
           <div className="video-status"><span className={avatarMode} /> {recording ? "Listening to you" : avatarLabel(avatarMode)}</div>
-          <Avatar mode={recording ? "listening" : avatarMode} />
+          <Avatar mode={recording ? "listening" : avatarMode} suited />
           <div className="avatar-name"><b>Ari</b><span>AI interviewer</span></div>
           <div className={`voice-bars ${avatarMode === "speaking" ? "active" : ""}`}>{[1, 2, 3, 4, 5, 6, 7].map((bar) => <i key={bar} />)}</div>
         </div>
@@ -287,10 +287,10 @@ export function VideoInterview({ leaver, gaps, knowledge, docs, onRefresh, onSub
   );
 }
 
-function Avatar({ mode }: { mode: AvatarMode }) {
-  return <div className={`ai-avatar ${mode}`}>
+function Avatar({ mode, suited = false }: { mode: AvatarMode; suited?: boolean }) {
+  return <div className={`ai-avatar ${mode}${suited ? " suited" : ""}`}>
     <div className="mascot-halo" />
-    <HandMascot />
+    <HandMascot suited={suited} />
   </div>;
 }
 
