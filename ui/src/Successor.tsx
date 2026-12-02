@@ -147,11 +147,11 @@ function ViewAs({ recipients, current, onChange }: { recipients: Recipient[]; cu
   </label>;
 }
 
-/** The recipient's overview: how long is left, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
+/** The recipient's overview: what there is to pick up, what Maya has been doing, and what is coming up. Everything here is counted from the data the other tabs show. */
 function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: Leaver; recipient: Recipient; knowledge: Knowledge[]; docs: Doc[]; gaps: Gap[] }) {
   const [timelineMode, setTimelineMode] = useState<"past" | "upcoming">("past");
   const today = new Date(`${leaver.today}T23:59:59`);  // the server's date, which in the demo is the story's
-  const daysLeft = Math.max(0, Math.ceil((new Date(`${leaver.last_day}T23:59:59`).getTime() - today.getTime()) / 86400000));
+  const unfinished = knowledge.filter((item) => item.type === "unfinished").length;
   const since = new Date(today.getTime() - 30 * 86400000);
   const pastTimeline = docs
     .filter((doc) => doc.kind !== "calendar" && doc.modified_at && new Date(doc.modified_at) >= since && new Date(doc.modified_at) <= today)
@@ -171,7 +171,7 @@ function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: L
 
   return <div className="home-dashboard">
     <div className="home-metrics">
-      <div className="home-metric accent"><small>Days until Maya leaves</small><strong>{daysLeft}</strong><span>Maya's last day · {formatDate(leaver.last_day)}</span></div>
+      <div className="home-metric accent"><small>Work to pick up</small><strong>{unfinished}</strong><span>Unfinished tasks Maya left</span></div>
       <div className="home-metric"><small>Documents from Maya</small><strong>{docs.length}</strong><span>Shared with you</span></div>
       <div className="home-metric"><small>Maya's knowledge</small><strong>{knowledge.length}</strong><span>Decisions, rules & work</span></div>
       <div className="home-metric readiness-metric"><small>Ready to pick up</small><strong>{readiness}%</strong><span>{openGaps ? `${openGaps} gaps to clarify` : "No open questions"}</span><i style={{ width: `${readiness}%` }} /></div>
@@ -182,8 +182,8 @@ function HomeDashboard({ leaver, recipient, knowledge, docs, gaps }: { leaver: L
         <div className="readiness-ring" style={{ "--readiness": `${readiness * 3.6}deg` } as CSSProperties}><strong>{readiness}%</strong><span>covered</span></div>
       </div>
       <div className="infographic-card stream-visual">
-        <div className="infographic-head"><div><span className="eyebrow">Maya's focus</span><h3>Workstream weight</h3></div><span className="infographic-total">{knowledge.length} items</span></div>
-        <div className="stream-bars">{workstreams.length ? workstreams.map((stream, index) => <div className="stream-bar-row" key={stream.project}><span title={stream.project}>{stream.project}</span><div><i className={`bar-${index % 4}`} style={{ width: `${Math.max(12, (stream.count / maxWorkstream) * 100)}%` }} /></div><b>{stream.count}</b></div>) : <div className="home-empty">No workstream data yet.</div>}</div>
+        <div className="infographic-head"><div><span className="eyebrow">Sources</span><h3>Where this knowledge came from</h3></div><span className="infographic-total">{knowledge.length} items</span></div>
+        <div className="stream-bars">{workstreams.length ? workstreams.map((stream, index) => <div className="stream-bar-row" key={stream.project}><span title={stream.project}>{stream.project === "calendar" ? "Maya's calendar" : `${stream.project} folder`}</span><div><i className={`bar-${index % 4}`} style={{ width: `${Math.max(12, (stream.count / maxWorkstream) * 100)}%` }} /></div><b>{stream.count}</b></div>) : <div className="home-empty">No workstream data yet.</div>}</div>
       </div>
     </section>
     <div className="home-grid">
