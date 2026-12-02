@@ -7,7 +7,7 @@ Entry for the [Google Cloud AI Builder Cup 2026](https://aibuildercup.com), them
 | | |
 |---|---|
 | **Live app** | https://handover-239830814657.asia-southeast1.run.app |
-| **Demo video** | https://youtu.be/Sp2kc6L6JRE |
+| **Demo video** | https://www.youtube.com/watch?v=F4zcEcc87JI |
 | **Team** | Team STUDS: Jithin Bathula, Priyanshi Saraogi, Sahitya Pettugani |
 
 ![The successor's chat: a question about a past decision, answered from the handover with the reason the leaver gave in person, and the two records it drew on shown as sources](docs/deck/screenshots/08-ben-asks.png)
